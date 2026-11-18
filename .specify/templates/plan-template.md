@@ -105,7 +105,7 @@ directories captured above]
 
 ## Complexity Tracking
 
-> **Fill ONLY if Constitution Check has violations that must be justified**
+> **Fill ONLY if Constitution Check identifies conflicts. Justification alone cannot waive a mandatory rule; resolve the conflict or obtain a Product Owner-approved constitutional amendment before implementation.**
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
