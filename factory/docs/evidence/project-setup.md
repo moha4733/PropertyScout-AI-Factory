@@ -63,17 +63,26 @@ Verified 2026-11-21 against Project #6 (`PVT_kwHOC_9tUs4BsnGa`) through authenti
 - **Custom fields:** Phase (single select, Basic A), Specification (text), Approval record (text), Run ID (text), Blocker (text), Delivery PR (text); all six were present. Field IDs are in `project-fields.json`.
 - **Issue #12:** present on Project #6 as item `PVTI_lAHOC_9tUs4BsnGazhKyA6Y`, current Status Ideas. This read does not establish the label transition history.
 - **Access:** viewer `moha4733` / ID `201289042`; Project owner `moha4733`; API reported `viewerCanUpdate: true`; repository API reported admin permission.
-- **Automation conflicts:** not verified through the API. The documented intention that automatic Status changes be disabled is not evidence of the current GitHub Project workflow settings.
+- **Automation conflicts:** verified manually by the Product Owner on 2026-11-21 in Project → Workflows; all listed workflows were Off. This is a human UI attestation, not an API result.
 
 **Limits:** This is current access evidence, not a contemporaneous preflight before Project creation. Repository permissions and token scopes do not independently identify the Project-specific permission grant or prove least privilege. No permission/configuration was changed. The original permission-preflight result, source of Project write access at creation, and evidence that write rights were tested remain unverified. A future preflight record should identify the operator, stable account ID, Project/repository, exact action tested, result, UTC time and method without retaining a token.
 
-## Visual evidence (awaiting human capture)
+## Manual UI verification (Product Owner attestation)
 
-No screenshot or other visual capture is included. The connected browser surface was unavailable during the evidence collection, and API/CLI output cannot prove that the board renders all nine columns, displays empty columns, or has conflicting Status automations disabled. These remain unverified T002 acceptance items. The Product Owner must capture dated, redacted Project screenshots through the authenticated GitHub UI showing (1) the entire board with all nine columns, including empty columns, and Issue #12; (2) the Project fields list showing the six required custom fields; and (3) Project settings/workflows showing whether any workflow automatically changes Status. If the UI requires more than one image to show all columns, provide overlapping screenshots that make the Project identity clear. Do not alter Project configuration to manufacture evidence; record discrepancies for review.
+On **2026-11-21**, the Product Owner personally inspected GitHub Project #6 and attested that:
+
+- The board displays all nine Status columns, including empty columns.
+- All six required custom fields are present.
+- Issue #12 is in Ideas.
+- Every workflow shown under **Project → Workflows** is Off.
+
+This is a personal UI attestation recorded from the Product Owner's statement. Screenshots were not supplied or archived; no screenshot evidence is claimed. The API verification above independently confirms the configured Status options, fields, Issue #12 membership/Status and current viewer update access. Visual rendering and the Off state are established by the Product Owner's manual inspection.
 
 ## T002 acceptance evidence review
 
 - **Verified by current API and existing setup record:** Project #6 identity, all nine Status values, nine lifecycle labels, six named custom fields, Issue #12 on the board at Ideas, Issue #8 at Done, and current viewer update/repository admin access.
+- **Verified by Product Owner UI attestation dated 2026-11-21:** all nine columns render, including empty columns; all six fields are visible; Issue #12 is in Ideas; all Project → Workflows entries are Off. Screenshots were not archived.
 - **Existing documented policy:** Issue lifecycle labels are authoritative; Status mirrors validated labels manually until automation is qualified; conflicting GitHub Status automation is intended to be disabled.
-- **Not verified:** initial/historical permission preflight, least-privilege access, visual display of all columns and fields, and current setting that disables conflicting Status automation.
-- T002 remains incomplete until the visual evidence is added, the automation setting is visually checked and documented, and all original acceptance evidence is reviewed.
+- **Permission limits:** current repository admin and Project `viewerCanUpdate` are verified; no separate historical preflight from Project creation is available. The active CLI token had broad scopes, so this does not demonstrate least-privilege credentials for future automation.
+- **Visual evidence limit:** the UI checks are personally attested by the Product Owner; screenshots are not available in the repository.
+- T002 evidence covers the documented acceptance criteria through API verification and the Product Owner's UI attestation. This does not claim automatic label-to-Status synchronization; that remains planned for a later workflow.
