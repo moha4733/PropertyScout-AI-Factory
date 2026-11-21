@@ -1,16 +1,21 @@
 # Basic A manual bootstrap procedure
 
-This runbook records the human-operated bootstrap already used for Basic A. It is governance and documentation; it does not authorize implementation or change runtime configuration.
+This runbook records the human-operated bootstrap procedure and current evidence for Basic A. Issue #12 is the current personal bootstrap submission; Issue #3 and PRs #4–#5 are historical evidence. It is governance and documentation; it does not authorize implementation or change runtime configuration.
 
 ## Recorded bootstrap evidence
 
-- Human-created bootstrap Issue: [Issue #3](https://github.com/moha4733/PropertyScout-AI-Factory/issues/3).
-- Immutable Basic A specification snapshot: SHA-256 `00e6b13d8e0f454336e3b002b06d6736500e811f7577d9aff39f754e71fdf896`, archived at commit `859b743c34b846bdadb819d69ffc7552c12039da`; see [PR #4](https://github.com/moha4733/PropertyScout-AI-Factory/pull/4).
+- Current personal bootstrap Issue: [Issue #12](https://github.com/moha4733/PropertyScout-AI-Factory/issues/12). It contains the human submitter's personal attestation.
+- Current immutable snapshot: SHA-256 `bfd5bb52a83e8c44dc0df203a41d7312b18907fc4565e43e4178cffeb454bf6c`, archive commit `95025116e7404a45309adf09dc7dc6d1c0625531`, [permanent snapshot URL](https://github.com/moha4733/PropertyScout-AI-Factory/blob/95025116e7404a45309adf09dc7dc6d1c0625531/factory/specifications/issues/12/snapshots/bfd5bb52a83e8c44dc0df203a41d7312b18907fc4565e43e4178cffeb454bf6c.json).
+- Current Product Owner approval: [Issue #12 approval comment](https://github.com/moha4733/PropertyScout-AI-Factory/issues/12#issuecomment-7069616079); complete record in [bootstrap-approval.md](evidence/bootstrap-approval.md).
+- Current bootstrap operator: `moha4733`, stable GitHub ID `201289042`, explicitly confirmed by the human. Codex assisted with technical preparation and verification under the operator's direction and has no approval authority; see the action record in [bootstrap-approval.md](evidence/bootstrap-approval.md).
+- Current archive protection: ruleset [#27811054](https://github.com/moha4733/PropertyScout-AI-Factory/settings/rules/27811054) protects `archive/basic-a-issue-12` from deletion and non-fast-forward updates.
+- Historical Issue #3: [Issue #3](https://github.com/moha4733/PropertyScout-AI-Factory/issues/3) was not personally created by the Product Owner and is not the current bootstrap submission.
+- Historical snapshot and publication PR #4: SHA-256 `00e6b13d8e0f454336e3b002b06d6736500e811f7577d9aff39f754e71fdf896`, archived at commit `859b743c34b846bdadb819d69ffc7552c12039da`; see [PR #4](https://github.com/moha4733/PropertyScout-AI-Factory/pull/4).
 - Product Owner: `moha4733`, stable GitHub account ID `201289042`.
 - Snapshot registration: [Issue #3 comment](https://github.com/moha4733/PropertyScout-AI-Factory/issues/3#issuecomment-7062691335).
 - Revision-specific approval: [Issue #3 comment](https://github.com/moha4733/PropertyScout-AI-Factory/issues/3#issuecomment-7062692574).
-- Approval evidence record: [bootstrap-approval.md](evidence/bootstrap-approval.md), added through [PR #5](https://github.com/moha4733/PropertyScout-AI-Factory/pull/5).
-- Project setup evidence was documented through [PR #6](https://github.com/moha4733/PropertyScout-AI-Factory/pull/6) and [PR #7](https://github.com/moha4733/PropertyScout-AI-Factory/pull/7).
+- Historical Issue #3 approval evidence record was added through [PR #5](https://github.com/moha4733/PropertyScout-AI-Factory/pull/5); the current Issue #12 evidence is recorded in the same file.
+- T002 maps to [GitHub Project #6](https://github.com/users/moha4733/projects/6); setup evidence was documented through [PR #6](https://github.com/moha4733/PropertyScout-AI-Factory/pull/6), [PR #7](https://github.com/moha4733/PropertyScout-AI-Factory/pull/7), and [PR #11](https://github.com/moha4733/PropertyScout-AI-Factory/pull/11).
 
 These are historical records, read from GitHub on 2026-11-21. PR merges and snapshot comments establish the referenced actions; they do not establish facts absent from those records.
 
@@ -25,8 +30,8 @@ These are historical records, read from GitHub on 2026-11-21. PR merges and snap
 7. For each manual execution, recheck approval and record the Issue, run ID, handoff/scope, branch/base/head, start/end, elapsed time, tests, evidence, failures, retries and human interventions in GitHub. Questions or stop requests pause affected work. Resumption requires a recorded human decision and current approval; material scope changes require renewed approval.
 8. Only the Product Owner accepts QA and merges. For n8n workflow changes, import only the merged revision manually and record importer, time, revision and preservation checks. Do not mark such work Done before required import evidence.
 
-## Evidence gaps for Issue #3
+## Evidence gaps
 
-The current Issue #3 text and its comments do not contain an explicit personal-submission attestation. This runbook does not assert one. The Product Owner/human author must personally confirm in Issue #3 whether they created and submitted it, and that it was not submitted by an agent. Until that confirmation is recorded by the human, the corresponding T001 acceptance criterion remains unverified and T001 must remain incomplete.
+Issue #12 resolves the personal-submission evidence: its author is `moha4733`, stable account ID `201289042`, and the Issue body contains the author's attestation. Issue #3 does not have that status and remains historical only.
 
-The archive protection/retention policy, original collaborator-membership preflight, separate operator identity, and a full task-to-Issue mapping for T001/T002 are also not established by the snapshot approval comments alone. Record only evidence actually verified; identify historic evidence as historic and current checks as current.
+The human explicitly confirmed that they were the bootstrap operator; the evidence record distinguishes the human's governance actions from Codex's technical assistance. The current protection evidence is limited to GitHub ruleset #27811054 protecting `archive/basic-a-issue-12` against deletion and non-fast-forward updates; it does not prove independent off-GitHub backup.
