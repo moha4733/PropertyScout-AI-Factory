@@ -4,6 +4,7 @@
 - Name: PropertyScout — Basic A
 - Owner: moha4733
 - Project number: 6
+- Project node ID: PVT_kwHOC_9tUs4BsnGa
 - URL: https://github.com/users/moha4733/projects/6
 - Repository: moha4733/PropertyScout-AI-Factory
 - Project type: GitHub Projects v2
