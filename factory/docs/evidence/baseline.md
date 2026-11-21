@@ -126,7 +126,30 @@ Input is the exact UTF-8 JSON below, without a trailing newline. It is serialize
 {"binary_data_mode_env":"default","config_encryption_key_present":true,"container_id":"0deca3eda454cece0201e1066538c6c840c9141f4c9afeb02323fd6091d7bef1","container_name":"n8n","db_type_env":"default","docker_engine":"29.7.2","encryption_key_env_present":false,"image_id":"sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d","image_reference":"n8nio/n8n:latest","mount":{"destination":"/home/node/.n8n","name":"ai-automatisering_n8n_data","read_write":true,"type":"volume"},"n8n":"2.45.7","node":"v26.12.1"}
 ```
 
-Network settings, ports, restart policy, complete environment configuration, deployment/Compose files and existing workflow definitions were not fingerprinted. No digest of a password or encryption-key value is published.
+The initial fingerprint above is retained unchanged. Additional nonsecret configuration observations and a separate fingerprint follow. Complete environment values and existing workflow definitions are not fingerprinted; no digest of a password or encryption-key value is published.
+
+### Follow-up configuration inventory
+
+Observed on `2026-11-21T20:22:45.154185+00:00` through allowlisted Docker inspection, host file-existence checks and container filesystem metadata reads:
+
+| Property | Observed value / limit |
+| --- | --- |
+| Restart policy | `unless-stopped`; maximum retry count `0` |
+| Network mode and attached network | `ai-automatisering_default` |
+| Published port | Container `5678/tcp` → host `5678`, bindings `0.0.0.0` and `::`; network reachability/firewall behavior not tested |
+| Compose project / service | `ai-automatisering` / `n8n` |
+| Compose working directory | `/Users/osman/ai-automatisering` |
+| Compose configuration path | `/Users/osman/ai-automatisering/docker-compose.yml`; file exists; contents and interpolation sources not exported |
+| Selected environment overrides | None of the seven keys in the fingerprint below is configured in container `Config.Env`; this does not exclude all possible external storage/configuration mechanisms |
+| `/home/node/.n8n/storage` | Empty: zero files/directories/symlinks, zero file bytes at observation |
+| `/home/node/.n8n/nodes` | One file, 72 bytes; zero subdirectories/symlinks |
+| Custom-node package dependencies | Existing `nodes/package.json` reports an empty dependency object; custom extensions outside this directory are not exhaustively ruled out |
+
+Supplemental SHA-256: `3630f450ccbe97b41e95ed74deb9340a9d8a0a9e546e207ada31d8dc245ea062`. Same canonical JSON method as the original fingerprint; exact input follows. Only this allowlist is covered, not the complete configuration or secret values.
+
+```json
+{"compose":{"config_file":"/Users/osman/ai-automatisering/docker-compose.yml","config_file_exists":true,"project":"ai-automatisering","service":"n8n","working_dir":"/Users/osman/ai-automatisering"},"custom_node_dependencies":{},"env_presence":{"DB_TYPE":false,"N8N_BINARY_DATA_STORAGE_PATH":false,"N8N_CUSTOM_EXTENSIONS":false,"N8N_DEFAULT_BINARY_DATA_MODE":false,"N8N_ENCRYPTION_KEY":false,"N8N_EXTERNAL_STORAGE_S3_HOST":false,"N8N_USER_FOLDER":false},"network_mode":"ai-automatisering_default","networks":["ai-automatisering_default"],"nodes":{"bytes":72,"directories":0,"files":1,"symlinks":0},"ports":{"5678/tcp":[{"HostIp":"0.0.0.0","HostPort":"5678"},{"HostIp":"::","HostPort":"5678"}]},"restart_policy":{"MaximumRetryCount":0,"Name":"unless-stopped"},"storage":{"bytes":0,"directories":0,"files":0,"symlinks":0}}
+```
 
 ## Workflow inventory — prior operator verification
 
@@ -139,17 +162,26 @@ Network settings, ports, restart policy, complete environment configuration, dep
 | Node `typeVersion` values | Previously verified via n8n API | User-confirmed verification; exact type/version tuples and per-workflow mapping not supplied |
 | Individual workflow IDs/names/states | **Not verified in this evidence artifact** | Aggregate counts are not a substitute for a 17-row inventory |
 
+Follow-up evidence search covered the existing `factory/docs/evidence/` artifacts, tracked factory/specification references and evidence-file Git history. No record-level workflow inventory was located. The current process has no `N8N_API_KEY`, `N8N_API_URL` or `N8N_BASE_URL`; repository-root and `factory/` `.env` files are absent. Browser connector discovery reported unavailable browser access, so no authenticated browser session was used. No keychain, shell-history, credential store or database was searched for secrets.
+
+A read-only unauthenticated `GET http://127.0.0.1:5678/api/v1/workflows?limit=1` returned **HTTP 401**; its body was not read or stored. Therefore the API is reachable but an approved credential is not available to this process. The operator was asked for the location/profile of existing approved access, not the key value. No key was created, permissions expanded or authentication bypassed. Until access or a sanitized prior inventory is supplied, exact workflow IDs/node versions remain missing. n8n documents API-key authentication via the request header; no secret belongs in the URL or evidence. [n8n API authentication](https://docs.n8n.io/api/authentication/)
+
 No workflow definition, parameters, connection payload, credential reference payload or execution data was exported. A future sanitized inventory may contain only workflow ID/name/state and node type/typeVersion (optionally counts), without parameters. Exact IDs and version numbers must not be invented from the installed n8n version.
 
 ## Credential metadata — prior operator verification
 
-| Metadata | Recorded result |
-| --- | --- |
-| UI-visible credential entries | **Six**, user-confirmed through prior n8n UI inspection |
-| Exact credential IDs | **Not verified / not supplied** |
-| Exact names and credential types | **Not verified / not supplied** |
-| Ownership/sharing and total across all projects/users | **Not verified**; six visible entries is not proof of the instance-wide total |
-| Credential values, validity and decryption | Not read or tested |
+The following six entries are **UI-confirmed by the operator**, as explicitly supplied in the follow-up instruction. They were not independently reread through the UI during this task. Labels below preserve the operator's wording; exact API credential type identifiers and user-assigned display names are not inferred.
+
+| Observed UI credential label/type | Evidence | Credential ID |
+| --- | --- | --- |
+| Neo4j Basic Auth | Operator-confirmed n8n UI observation | **Not verified** |
+| Google Drive OAuth2 | Operator-confirmed n8n UI observation | **Not verified** |
+| n8n API | Operator-confirmed n8n UI observation | **Not verified** |
+| Gmail OAuth2 | Operator-confirmed n8n UI observation | **Not verified** |
+| Ollama | Operator-confirmed n8n UI observation | **Not verified** |
+| Google Gemini(PaLM) API | Operator-confirmed n8n UI observation | **Not verified** |
+
+Six visible entries do not establish the instance-wide credential total, ownership or sharing. Credential values, access scope, validity and decryption were not read or tested. The existence of an n8n API credential in the UI does not make its key available to this agent or authorize extracting/decrypting it. No credentials were created, revealed, exported or changed.
 
 Encryption configuration was checked only for presence: `N8N_ENCRYPTION_KEY` was not set to a nonempty value in the inspected process environment, and the existing `config` JSON contained a nonempty `encryptionKey` field. Its value was never printed, hashed or copied into this artifact. This indicates a file-held key is present; successful decryption, alternative key sources and completeness of the recovery material have not been tested.
 
@@ -179,8 +211,8 @@ Preserve the original encryption key: restoring encrypted credentials without th
 | --- | --- |
 | Exact 17 workflow IDs and individual states | Mandatory T003 inventory incomplete; attach sanitized prior API evidence or collect it later through an authorized read-only API/UI path. |
 | Exact node type/typeVersion mapping | Prior verification acknowledged, but numerical evidence not available in this artifact. |
-| Credential IDs/names/types | Six visible entries acknowledged; metadata remains unverified until supplied safely. |
-| Full nonsecret configuration/deployment/storage inventory | Fingerprint covers only the listed subset; external storage/custom nodes and recovery dependencies need confirmation. |
+| Credential IDs and exact API type identifiers / display names | Six operator-confirmed UI labels are now recorded above; IDs, exact API identifiers and ownership remain not verified. |
+| Full configuration/recovery inventory | Network, ports, restart policy, Compose path, empty storage directory and empty custom-node dependency set are now observed. Compose interpolation sources, external stores and recovery-material completeness remain unverified; fingerprints cover only their published allowlists. |
 | Executable consistent backup access path | Host capability identified, but volume access/locking/output arrangement must be approved and qualified later. No live-copy workaround is acceptable. |
 | Product Owner evidence review | Outstanding; neither this document nor a PR marks Issue #8 Done. |
 
@@ -200,3 +232,11 @@ Recorded validation at `2026-11-21T20:16:17.660620+00:00`:
 - PASS: targeted private-key, GitHub-token, API-key and bearer-header pattern scan found no matches; this is a limited scan, not proof against every possible secret format.
 - PASS: `git diff --check`; T003 remains unchecked.
 - NOT RUN: application/runtime tests, backup capture/completeness testing and restore testing.
+
+Follow-up validation at `2026-11-21T20:24:04.016142+00:00`:
+
+- PASS: all 22 tracked application hashes and byte sizes remain unchanged; both published nonsecret configuration fingerprints reproduce.
+- PASS: six operator-confirmed credential labels are recorded; every credential ID remains explicitly not verified.
+- PASS: Markdown fences/local links, targeted secret-pattern scan and `git diff --check`.
+- API ACCESS BLOCKER: workflow-list GET returned HTTP 401 without a key; no authenticated workflow inventory was obtained.
+- T003 remains unchecked. No runtime modification, backup, restore or database read/copy was performed in this follow-up.
