@@ -1,9 +1,9 @@
 # T003 — Existing environment baseline
 
-**Issue:** [#8 — Record existing application and n8n environment baseline](https://github.com/moha4733/PropertyScout-AI-Factory/issues/8)  
-**Branch:** `basic-a/issue-8-t003-baseline`  
-**Source commit:** `df2c139d72e0fede7ca45badc02eb9b8e826e023`  
-**Evidence date:** 2026-11-21 (UTC)  
+**Issue:** [#8 — Record existing application and n8n environment baseline](https://github.com/moha4733/PropertyScout-AI-Factory/issues/8)
+**Branch:** `basic-a/issue-8-t003-baseline`
+**Source commit:** `df2c139d72e0fede7ca45badc02eb9b8e826e023`
+**Evidence date:** 2026-11-21 (UTC)
 **Status:** Partial evidence, ready for documentation review; T003 remains incomplete. Product Owner review and the missing inventory details below are outstanding. This document does not authorize implementation, backup, restore or production changes.
 
 ## Authority and provenance
