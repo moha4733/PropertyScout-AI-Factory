@@ -4,7 +4,7 @@
 **Branch:** `basic-a/issue-8-t003-baseline`
 **Source commit:** `df2c139d72e0fede7ca45badc02eb9b8e826e023`
 **Evidence date:** 2026-11-21 (UTC)
-**Status:** Partial evidence, ready for documentation review; T003 remains incomplete. Product Owner review and the missing inventory details below are outstanding. This document does not authorize implementation, backup, restore or production changes.
+**Status:** Partial evidence, ready for documentation review; T003 remains incomplete. Product Owner review, complete node-version coverage and recovery details below are outstanding. This document does not authorize implementation, backup, restore or production changes.
 
 ## Authority and provenance
 
@@ -151,22 +151,45 @@ Supplemental SHA-256: `3630f450ccbe97b41e95ed74deb9340a9d8a0a9e546e207ada31d8dc2
 {"compose":{"config_file":"/Users/osman/ai-automatisering/docker-compose.yml","config_file_exists":true,"project":"ai-automatisering","service":"n8n","working_dir":"/Users/osman/ai-automatisering"},"custom_node_dependencies":{},"env_presence":{"DB_TYPE":false,"N8N_BINARY_DATA_STORAGE_PATH":false,"N8N_CUSTOM_EXTENSIONS":false,"N8N_DEFAULT_BINARY_DATA_MODE":false,"N8N_ENCRYPTION_KEY":false,"N8N_EXTERNAL_STORAGE_S3_HOST":false,"N8N_USER_FOLDER":false},"network_mode":"ai-automatisering_default","networks":["ai-automatisering_default"],"nodes":{"bytes":72,"directories":0,"files":1,"symlinks":0},"ports":{"5678/tcp":[{"HostIp":"0.0.0.0","HostPort":"5678"},{"HostIp":"::","HostPort":"5678"}]},"restart_policy":{"MaximumRetryCount":0,"Name":"unless-stopped"},"storage":{"bytes":0,"directories":0,"files":0,"symlinks":0}}
 ```
 
-## Workflow inventory — prior operator verification
+## Workflow inventory — previously collected API results
 
-| Item | Recorded result | Provenance / limitation |
+The operator supplied this sanitized inventory from earlier read-only n8n API results. It was **not reverified in this documentation pass**. The 17 individual IDs and states agree with the previously reported totals: four active and 13 inactive. The original API response and collection timestamp were not supplied; these rows are operator-provided prior evidence.
+
+| Workflow-ID | Name | Active |
 | --- | --- | --- |
-| Total workflows | 17 | User-confirmed prior verification |
-| Active | 4 | User-confirmed; individual IDs not supplied |
-| Inactive | 13 | User-confirmed; individual IDs not supplied |
-| `Automatisk n8n-backup` | Inactive | User-confirmed; ID not supplied; no backup execution implied |
-| Node `typeVersion` values | Previously verified via n8n API | User-confirmed verification; exact type/version tuples and per-workflow mapping not supplied |
-| Individual workflow IDs/names/states | **Not verified in this evidence artifact** | Aggregate counts are not a substitute for a 17-row inventory |
+| `43xqyK834ivpgoJn` | My workflow 2 | Nej |
+| `4SSkyaI9Pd0F80GU` | nyheder | Nej |
+| `4xvVVqRsCbwLhFBI` | Værktøj – find ambassade | Ja |
+| `7LmsUOjpWlAIvQqR` | My workflow 5 | Nej |
+| `I620ioj2ytUKTZxL` | Rejseassistent - dataimport | Nej |
+| `Iyw1hEfZ2Qe8BKq8` | Værktøj – søg rejseinformation | Ja |
+| `PKUaWnjWzvcCpPzo` | My workflow 3 | Nej |
+| `cByzw4Vfldtz9cdx` | Rejseassistent - formular | Nej |
+| `e2p2XXvhTjB1QiBU` | My workflow | Nej |
+| `k76q1K7q5KYmx4rf` | Neo4j-node | Nej |
+| `kvZVL3nlVfenjl86` | My workflow 6 | Nej |
+| `neoilz9hqXcfTuhd` | gmail | Ja |
+| `oQTwFsEBjf5nJ64Z` | Automatisk n8n-backup | Nej |
+| `ohGlF5bRKDDZgzM3` | ai agent for gmail | Ja |
+| `rejseimport2026` | Rejseassistent – dataimport (aflevering) | Nej |
+| `vhSE7fdYFIhWtl1x` | Rejseassistent - vektorsøgning | Nej |
+| `y0f4HCVhdH2xP284` | My workflow 4 | Nej |
 
-Follow-up evidence search covered the existing `factory/docs/evidence/` artifacts, tracked factory/specification references and evidence-file Git history. No record-level workflow inventory was located. The current process has no `N8N_API_KEY`, `N8N_API_URL` or `N8N_BASE_URL`; repository-root and `factory/` `.env` files are absent. Browser connector discovery reported unavailable browser access, so no authenticated browser session was used. No keychain, shell-history, credential store or database was searched for secrets.
+`Automatisk n8n-backup` (`oQTwFsEBjf5nJ64Z`) is **inactive**. Its presence does not establish that any backup has run. No actual recovery or restore test has been performed.
 
-A read-only unauthenticated `GET http://127.0.0.1:5678/api/v1/workflows?limit=1` returned **HTTP 401**; its body was not read or stored. Therefore the API is reachable but an approved credential is not available to this process. The operator was asked for the location/profile of existing approved access, not the key value. No key was created, permissions expanded or authentication bypassed. Until access or a sanitized prior inventory is supplied, exact workflow IDs/node versions remain missing. n8n documents API-key authentication via the request header; no secret belongs in the URL or evidence. [n8n API authentication](https://docs.n8n.io/api/authentication/)
+The operator also supplied these **previously observed** node-type/typeVersion pairs. This is a partial sample across the instance: it does not identify which workflow contains which node, list every node type, or establish counts per workflow.
 
-No workflow definition, parameters, connection payload, credential reference payload or execution data was exported. A future sanitized inventory may contain only workflow ID/name/state and node type/typeVersion (optionally counts), without parameters. Exact IDs and version numbers must not be invented from the installed n8n version.
+| Node type | Observed typeVersion |
+| --- | --- |
+| `@n8n/n8n-nodes-langchain.agent` | `3.1` |
+| `@n8n/n8n-nodes-langchain.lmChatOllama` | `1` |
+| `n8n-nodes-base.httpRequest` | `4.5` |
+| `n8n-nodes-base.code` | `2` |
+| `n8n-nodes-base.gmail` | `2.2` |
+| `n8n-nodes-base.googleDrive` | `3` |
+| `n8n-nodes-base.formTrigger` | `2.6` |
+
+The earlier evidence search in the repository found no record-level inventory. The subsequent unauthenticated workflow-list GET returned HTTP 401; that earlier result explains why this document relies on the supplied sanitized metadata. **No API call or Docker inspection was repeated in this pass.** No workflow definition, parameters, connection payload, credential reference payload or execution data was exported.
 
 ## Credential metadata — prior operator verification
 
@@ -205,18 +228,21 @@ Use the recorded n8n version/image digest for compatibility. Prevent workflow tr
 
 Preserve the original encryption key: restoring encrypted credentials without the corresponding key does not establish usable recovery. Do not generate or replace that key. [n8n encryption-key configuration](https://docs.n8n.io/hosting/configuration/configuration-examples/encryption-key/)
 
-## Evidence gaps and task disposition
+## Remaining T003 requirements and Issue #8 acceptance
 
-| Gap | Consequence / next evidence required |
-| --- | --- |
-| Exact 17 workflow IDs and individual states | Mandatory T003 inventory incomplete; attach sanitized prior API evidence or collect it later through an authorized read-only API/UI path. |
-| Exact node type/typeVersion mapping | Prior verification acknowledged, but numerical evidence not available in this artifact. |
-| Credential IDs and exact API type identifiers / display names | Six operator-confirmed UI labels are now recorded above; IDs, exact API identifiers and ownership remain not verified. |
-| Full configuration/recovery inventory | Network, ports, restart policy, Compose path, empty storage directory and empty custom-node dependency set are now observed. Compose interpolation sources, external stores and recovery-material completeness remain unverified; fingerprints cover only their published allowlists. |
-| Executable consistent backup access path | Host capability identified, but volume access/locking/output arrangement must be approved and qualified later. No live-copy workaround is acceptable. |
-| Product Owner evidence review | Outstanding; neither this document nor a PR marks Issue #8 Done. |
+| Requirement | Current evidence | Remaining action / gate |
+| --- | --- | --- |
+| Baseline document and application tree/hashes | This file lists 22 tracked files with sizes and SHA-256 values. | Documentation present; review against current checkout before accepting. |
+| Existing container, image, versions, storage and mounts | Direct observations and two nonsecret fingerprints above. | Compose interpolation sources and any external recovery dependencies remain unverified. Do not treat the fingerprints as complete configuration coverage. |
+| Workflow IDs and active states | All 17 rows supplied from earlier API results; four active, 13 inactive. | Original API export/timestamp and independent recheck not included. These are recorded as supplied prior evidence, not fresh verification. |
+| Node typeVersions | Seven observed pairs supplied from earlier API results. | **Mandatory T003 coverage remains partial:** no exhaustive node-type/version inventory or per-workflow mapping. Do not infer either from the sample. |
+| Credential metadata without secrets | Six UI-observed labels/types above. | Credential IDs, exact API type identifiers, names/ownership and instance-wide completeness remain unverified. Unknown IDs are not invented. |
+| Available consistent backup mechanism | SQLite Online Backup API is documented as a candidate; host Python capability was observed earlier. | Actual read-only source access, WAL locking implications, protected output destination and coordinated capture of encryption key/binary/deployment assets have not been established. A safe executable path and recovery-material completeness still need evidence or a separately authorized decision. |
+| Backup and recovery test | No backup was performed; `Automatisk n8n-backup` is inactive. | **No actual recovery/restore test has occurred.** A restore trial is deferred under Basic A and is not itself a T003 acceptance gate. Later T058 must perform the separately authorized backup and completeness verification; never claim proven restorability from this baseline. |
+| No app, Docker or n8n changes; no secrets in GitHub | Documentation-only changes and targeted checks below. | Product Owner must review the PR/evidence. The targeted scan is not a comprehensive secrets audit. |
+| Product Owner review of Issue #8 evidence | Not recorded in this artifact. | **Outstanding Issue #8 acceptance criterion.** Human review and merge decision belong to the Product Owner; do not mark Issue Done or T003 complete beforehand. |
 
-T003 stays unchecked. This document is reviewable as an honest partial baseline; it does not claim all mandatory evidence has been collected. T058 is responsible for the later authorized backup and completeness evidence, and no restoration trial is added to Basic A.
+T003 stays unchecked because its mandatory node-version inventory and recovery access/completeness evidence are not established and Product Owner review is outstanding. This draft PR presents the evidence for review without claiming that the environment is recoverable.
 
 ## Collection and documentation checks
 
