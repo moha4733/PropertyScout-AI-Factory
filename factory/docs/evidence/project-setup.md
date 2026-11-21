@@ -48,3 +48,20 @@ See `project-fields.json` for actual GitHub field and option IDs.
 - Issue: https://github.com/moha4733/PropertyScout-AI-Factory/issues/3
 - Initial label: factory:ideas
 - Bootstrap approval evidence: bootstrap-approval.md
+
+## Permission preflight (current verification)
+
+**Observed:** 2026-11-21 via authenticated, read-only GitHub CLI/API calls. The active viewer was `moha4733`, stable account ID `201289042`. `gh auth status --hostname github.com` reported token scopes `delete_repo`, `gist`, `project`, `read:org`, `repo`, and `workflow`; the token itself was not recorded. The repository API reported `admin: true` (also `maintain`, `push`, `triage`, and `pull`) for `moha4733`. Project #6 was readable through Projects v2 GraphQL; its owner is `moha4733`, and its node ID is recorded above. API reads confirmed nine Status options and the six named custom fields.
+
+**Limits:** This is current access evidence, not a contemporaneous preflight before Project creation. Repository permissions and token scopes do not independently identify the Project-specific permission grant or prove least privilege. No permission/configuration was changed. The original permission-preflight result, source of Project write access at creation, and evidence that write rights were tested remain unverified. A future preflight record should identify the operator, stable account ID, Project/repository, exact action tested, result, UTC time and method without retaining a token.
+
+## Visual evidence (not captured)
+
+No screenshot or other visual capture is included. The connected browser surface was unavailable during the evidence collection, and API/CLI output cannot prove that the board renders all nine columns, displays empty columns, or has conflicting Status automations disabled. These remain unverified T002 acceptance items. Capture dated, redacted Project screenshots through the authenticated GitHub UI when available, showing the complete board including empty columns, required fields and Project workflow/automation settings. Do not alter Project configuration to manufacture evidence; record any observed discrepancy for human review.
+
+## T002 acceptance evidence review
+
+- **Verified by current API and existing setup record:** Project #6 identity, all nine Status values, six named custom fields, bootstrap Issue #3 on the board, and Issue #8 currently in Done.
+- **Existing documented policy:** Issue lifecycle labels are authoritative; Status mirrors validated labels manually until automation is qualified; conflicting GitHub Status automation is intended to be disabled.
+- **Not verified:** historical permission preflight, Project-specific write permission source, visual display of all columns/empty columns/fields, and current setting that disables conflicting Status automation.
+- T002 remains incomplete until all original checklist evidence, including permission-preflight and visual evidence, is present and reviewed.
