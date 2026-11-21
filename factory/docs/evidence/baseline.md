@@ -4,7 +4,7 @@
 **Branch:** `basic-a/issue-8-t003-baseline`
 **Source commit:** `df2c139d72e0fede7ca45badc02eb9b8e826e023`
 **Evidence date:** 2026-11-21 (UTC)
-**Status:** Partial evidence, ready for documentation review; T003 remains incomplete. Product Owner review, complete node-version coverage and recovery details below are outstanding. This document does not authorize implementation, backup, restore or production changes.
+**Status:** Technical baseline documented for Product Owner review; T003 remains unchecked until that review is recorded. Future backup and recovery completeness work is tracked separately below. This document does not authorize implementation, backup, restore or production changes.
 
 ## Authority and provenance
 
@@ -177,19 +177,31 @@ The operator supplied this sanitized inventory from earlier read-only n8n API re
 
 `Automatisk n8n-backup` (`oQTwFsEBjf5nJ64Z`) is **inactive**. Its presence does not establish that any backup has run. No actual recovery or restore test has been performed.
 
-The operator also supplied these **previously observed** node-type/typeVersion pairs. Coverage is **7 distinct node types with observed versions; the total number of distinct node types and total node instances across the 17 workflows are unknown**. Consequently, no percentage of node coverage can be calculated. None of the seven pairs is mapped to a particular workflow, so workflow-level coverage cannot be calculated either. This is a partial sample; it does not establish counts per workflow or prove that additional node types or versions are absent.
+The operator subsequently ran the 17 approved read-only GET requests and supplied sanitized JSON for every workflow listed above. The API calls succeeded according to the operator; their raw responses and credentials were not provided to this checkout. The table below transcribes **all distinct node type/typeVersion pairs returned per workflow**. It omits node parameters, credential references and individual node names. Three workflows returned empty node lists; this is an observed empty result, not missing evidence. Because the collection deduplicated pairs within each workflow, these rows do **not** establish node-instance counts.
 
-| Node type | Observed typeVersion |
+| Workflow-ID | Observed node type — typeVersion pairs |
 | --- | --- |
-| `@n8n/n8n-nodes-langchain.agent` | `3.1` |
-| `@n8n/n8n-nodes-langchain.lmChatOllama` | `1` |
-| `n8n-nodes-base.httpRequest` | `4.5` |
-| `n8n-nodes-base.code` | `2` |
-| `n8n-nodes-base.gmail` | `2.2` |
-| `n8n-nodes-base.googleDrive` | `3` |
-| `n8n-nodes-base.formTrigger` | `2.6` |
+| `43xqyK834ivpgoJn` | **Empty node list (`[]`)** |
+| `4SSkyaI9Pd0F80GU` | `@n8n/n8n-nodes-langchain.agent` — `3.1`<br>`@n8n/n8n-nodes-langchain.chatTrigger` — `1.4`<br>`@n8n/n8n-nodes-langchain.lmChatOllama` — `1`<br>`@n8n/n8n-nodes-langchain.memoryBufferWindow` — `1.4`<br>`n8n-nodes-base.aggregate` — `1`<br>`n8n-nodes-base.gmail` — `2.2`<br>`n8n-nodes-base.rssFeedRead` — `1.2` |
+| `4xvVVqRsCbwLhFBI` | `n8n-nodes-base.code` — `2`<br>`n8n-nodes-base.executeWorkflowTrigger` — `1.2`<br>`n8n-nodes-base.httpRequest` — `4.5` |
+| `7LmsUOjpWlAIvQqR` | `@n8n/n8n-nodes-langchain.agent` — `3.1`<br>`@n8n/n8n-nodes-langchain.chatTrigger` — `1.4`<br>`@n8n/n8n-nodes-langchain.lmChatOllama` — `1`<br>`@n8n/n8n-nodes-langchain.toolCalculator` — `1` |
+| `I620ioj2ytUKTZxL` | `n8n-nodes-base.code` — `2`<br>`n8n-nodes-base.html` — `1.2`<br>`n8n-nodes-base.httpRequest` — `4.5`<br>`n8n-nodes-base.manualTrigger` — `1`<br>`n8n-nodes-base.set` — `3.5` |
+| `Iyw1hEfZ2Qe8BKq8` | `n8n-nodes-base.code` — `2`<br>`n8n-nodes-base.executeWorkflowTrigger` — `1.2`<br>`n8n-nodes-base.httpRequest` — `4.5` |
+| `PKUaWnjWzvcCpPzo` | **Empty node list (`[]`)** |
+| `cByzw4Vfldtz9cdx` | `n8n-nodes-base.code` — `2`<br>`n8n-nodes-base.form` — `2.5`<br>`n8n-nodes-base.formTrigger` — `2.6`<br>`n8n-nodes-base.httpRequest` — `4.5`<br>`n8n-nodes-base.if` — `2.3` |
+| `e2p2XXvhTjB1QiBU` | **Empty node list (`[]`)** |
+| `k76q1K7q5KYmx4rf` | `@n8n/n8n-nodes-langchain.agent` — `3.1`<br>`@n8n/n8n-nodes-langchain.lmChatOllama` — `1`<br>`n8n-nodes-base.httpRequest` — `4.5`<br>`n8n-nodes-base.manualTrigger` — `1` |
+| `kvZVL3nlVfenjl86` | `@n8n/n8n-nodes-langchain.agent` — `3.1`<br>`@n8n/n8n-nodes-langchain.chatTrigger` — `1.4` |
+| `neoilz9hqXcfTuhd` | `@n8n/n8n-nodes-langchain.chainLlm` — `1.9`<br>`@n8n/n8n-nodes-langchain.lmOllama` — `1`<br>`n8n-nodes-base.dataTable` — `1.1`<br>`n8n-nodes-base.formTrigger` — `2.6`<br>`n8n-nodes-base.if` — `2.3`<br>`n8n-nodes-base.noOp` — `1`<br>`n8n-nodes-base.set` — `3.5` |
+| `oQTwFsEBjf5nJ64Z` | `n8n-nodes-base.aggregate` — `1`<br>`n8n-nodes-base.convertToFile` — `1.1`<br>`n8n-nodes-base.gmail` — `2.2`<br>`n8n-nodes-base.googleDrive` — `3`<br>`n8n-nodes-base.n8n` — `1`<br>`n8n-nodes-base.scheduleTrigger` — `1.3` |
+| `ohGlF5bRKDDZgzM3` | `@n8n/n8n-nodes-langchain.agent` — `3.1`<br>`@n8n/n8n-nodes-langchain.chatTrigger` — `1.4`<br>`@n8n/n8n-nodes-langchain.lmChatOllama` — `1`<br>`@n8n/n8n-nodes-langchain.memoryBufferWindow` — `1.4`<br>`n8n-nodes-base.dataTableTool` — `1.1` |
+| `rejseimport2026` | `n8n-nodes-base.code` — `2`<br>`n8n-nodes-base.html` — `1.2`<br>`n8n-nodes-base.httpRequest` — `4.5`<br>`n8n-nodes-base.manualTrigger` — `1`<br>`n8n-nodes-base.set` — `3.5` |
+| `vhSE7fdYFIhWtl1x` | `@n8n/n8n-nodes-langchain.chatTrigger` — `1.4`<br>`n8n-nodes-base.code` — `2`<br>`n8n-nodes-base.httpRequest` — `4.5`<br>`n8n-nodes-base.set` — `3.5` |
+| `y0f4HCVhdH2xP284` | `@n8n/n8n-nodes-langchain.agent` — `3.1`<br>`@n8n/n8n-nodes-langchain.chatTrigger` — `1.4`<br>`@n8n/n8n-nodes-langchain.lmChatOllama` — `1` |
 
-The earlier evidence search in the repository found no record-level inventory. The subsequent unauthenticated workflow-list GET returned HTTP 401; that earlier result explains why this document relies on the supplied sanitized metadata. **No API call or Docker inspection was repeated in this pass.** No workflow definition, parameters, connection payload, credential reference payload or execution data was exported.
+**Coverage:** 17 of 17 previously inventoried workflow IDs, including three empty lists; 26 distinct type/typeVersion pairs across the 14 nonempty workflows. This is complete for the **pairs returned by these 17 requests**, not an independent assertion that n8n has no inaccessible, newly created or subsequently changed workflows. Workflow active states come from the earlier inventory and were not rechecked by this node-version command.
+
+The earlier evidence search in the repository found no record-level inventory. A prior unauthenticated workflow-list GET returned HTTP 401. The operator later used their existing key for 17 successful read-only workflow GET requests and supplied only sanitized node metadata. **This documentation update did not make API or Docker calls.** No workflow definition, parameters, connection payload, credential reference payload or execution data was exported.
 
 ## Credential metadata — prior operator verification
 
@@ -236,14 +248,14 @@ Preserve the original encryption key: restoring encrypted credentials without th
 | Baseline document and application tree/hashes | This file lists 22 tracked files with sizes and SHA-256 values. | Documentation present; review against current checkout before accepting. |
 | Existing container, image, versions, storage and mounts | Direct observations and two nonsecret fingerprints above. | Compose interpolation sources and any external recovery dependencies remain unverified. Do not treat the fingerprints as complete configuration coverage. |
 | Workflow IDs and active states | All 17 rows supplied from earlier API results; four active, 13 inactive. | Original API export/timestamp and independent recheck not included. These are recorded as supplied prior evidence, not fresh verification. |
-| Node typeVersions | Seven distinct observed types with versions; total node-type/node-instance count and all workflow mappings are unknown. | **Mandatory inventory coverage remains partial.** No percentage or exhaustive version list is supported by the supplied evidence. |
+| Node typeVersions | Per-workflow pairs are documented for all 17 known IDs, including three empty node lists; 26 distinct pairs across 14 nonempty workflows. | T003 technical inventory evidence is present from operator-supplied sanitized output. Individual node counts and any later changes are outside this snapshot. |
 | Credential metadata without secrets | Six UI-observed labels/types above. | Credential IDs, exact API type identifiers, names/ownership and instance-wide completeness remain unverified. Unknown IDs are not invented. |
 | Available consistent backup mechanism | Concrete offline method documented: separately approved graceful stop of the same container, verify no writers, `docker cp` of the full mounted user folder to protected encrypted storage, capture off-volume dependencies, destination-only checks, then approved restart. | Method is documented, **not executed**. Protected destination, effective key source, other writers and off-volume assets require preflight before T058; their completeness is not claimed in T003. |
 | Backup and recovery test | No backup was performed; `Automatisk n8n-backup` is inactive. | **No actual recovery/restore test has occurred.** A restore trial is deferred under Basic A and is not itself a T003 acceptance gate. Later T058 must perform the separately authorized backup and completeness verification; never claim proven restorability from this baseline. |
 | No app, Docker or n8n changes; no secrets in GitHub | Documentation-only changes and targeted checks below. | Product Owner must review the PR/evidence. The targeted scan is not a comprehensive secrets audit. |
 | Product Owner review of Issue #8 evidence | Not recorded in this artifact. | **Outstanding Issue #8 acceptance criterion.** Human review and merge decision belong to the Product Owner; do not mark Issue Done or T003 complete beforehand. |
 
-T003 stays unchecked because node-version inventory coverage is partial and Product Owner review is outstanding. The planned offline backup path is concrete but unexecuted; source-writer, destination and recovery-asset preflight remain gates for T058, not evidence of an existing backup or proven restorability. This draft PR presents the baseline for review without claiming that the environment is recoverable.
+T003 technical documentation is complete against the supplied baseline inventory. T003 stays unchecked because Product Owner review of Issue #8 evidence is outstanding. The planned offline backup path is concrete but unexecuted; source-writer, destination and recovery-asset preflight remain gates for T058, not evidence of an existing backup or proven restorability. This draft PR presents the baseline for review without claiming that the environment is recoverable.
 
 ## Collection and documentation checks
 
