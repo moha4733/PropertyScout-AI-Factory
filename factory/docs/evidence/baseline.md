@@ -4,7 +4,7 @@
 **Branch:** `basic-a/issue-8-t003-baseline`
 **Source commit:** `df2c139d72e0fede7ca45badc02eb9b8e826e023`
 **Evidence date:** 2026-11-21 (UTC)
-**Status:** Technical baseline documented for Product Owner review; T003 remains unchecked until that review is recorded. Future backup and recovery completeness work is tracked separately below. This document does not authorize implementation, backup, restore or production changes.
+**Status:** T003 approved by the Product Owner after PR #9 was merged and administratively closed in Issue #8. Future backup and recovery completeness work is tracked separately below. This document does not authorize implementation, backup, restore or production changes.
 
 ## Authority and provenance
 
@@ -252,10 +252,10 @@ Preserve the original encryption key: restoring encrypted credentials without th
 | Credential metadata without secrets | Six UI-observed labels/types above. | Credential IDs, exact API type identifiers, names/ownership and instance-wide completeness remain unverified. Unknown IDs are not invented. |
 | Available consistent backup mechanism | Concrete offline method documented: separately approved graceful stop of the same container, verify no writers, `docker cp` of the full mounted user folder to protected encrypted storage, capture off-volume dependencies, destination-only checks, then approved restart. | Method is documented, **not executed**. Protected destination, effective key source, other writers and off-volume assets require preflight before T058; their completeness is not claimed in T003. |
 | Backup and recovery test | No backup was performed; `Automatisk n8n-backup` is inactive. | **No actual recovery/restore test has occurred.** A restore trial is deferred under Basic A and is not itself a T003 acceptance gate. Later T058 must perform the separately authorized backup and completeness verification; never claim proven restorability from this baseline. |
-| No app, Docker or n8n changes; no secrets in GitHub | Documentation-only changes and targeted checks below. | Product Owner must review the PR/evidence. The targeted scan is not a comprehensive secrets audit. |
-| Product Owner review of Issue #8 evidence | Not recorded in this artifact. | **Outstanding Issue #8 acceptance criterion.** Human review and merge decision belong to the Product Owner; do not mark Issue Done or T003 complete beforehand. |
+| No app, Docker or n8n changes; no secrets in GitHub | Documentation-only changes and targeted checks below; PR #9 was merged by the Product Owner. | The targeted scan is not a comprehensive secrets audit. |
+| Product Owner review of Issue #8 evidence | The Product Owner confirmed T003 approval in the project conversation after personally merging [PR #9](https://github.com/moha4733/PropertyScout-AI-Factory/pull/9). The communicated decision and administrative closure are recorded in [Issue #8](https://github.com/moha4733/PropertyScout-AI-Factory/issues/8#issuecomment-7069142591). | No remaining T003 approval gate. The Issue comment is an agent's record of the Product Owner's communication, not a Product Owner-authored GitHub approval comment. |
 
-T003 technical documentation is complete against the supplied baseline inventory. T003 stays unchecked because Product Owner review of Issue #8 evidence is outstanding. The planned offline backup path is concrete but unexecuted; source-writer, destination and recovery-asset preflight remain gates for T058, not evidence of an existing backup or proven restorability. This draft PR presents the baseline for review without claiming that the environment is recoverable.
+T003 technical documentation is complete against the supplied baseline inventory. After the Product Owner merged PR #9 and confirmed approval, Issue #8 was changed from `factory:ideas` to `factory:done`, mirrored to Project #6 Status Done and closed. The planned offline backup path is concrete but unexecuted; source-writer, destination and recovery-asset preflight remain gates for T058, not evidence of an existing backup or proven restorability.
 
 ## Collection and documentation checks
 
