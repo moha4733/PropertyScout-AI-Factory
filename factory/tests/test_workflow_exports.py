@@ -105,6 +105,59 @@ class WorkflowExportTests(unittest.TestCase):
                 for node in data["nodes"]:
                     inspect(node["parameters"])
 
+    def test_every_node_is_reachable_from_the_schedule(self):
+        for filename in EXPECTED:
+            data = json.loads((WORKFLOWS / filename).read_text())
+            pending = [n["name"] for n in data["nodes"]
+                       if n["type"] == "n8n-nodes-base.scheduleTrigger"]
+            visited = set()
+            while pending:
+                name = pending.pop()
+                if name in visited:
+                    continue
+                visited.add(name)
+                for channel in data["connections"].get(name, {}).get("main", []):
+                    pending.extend(edge["node"] for edge in channel)
+            with self.subTest(workflow=filename):
+                self.assertEqual(visited, {n["name"] for n in data["nodes"]})
+
+    def test_approval_handoff_and_manual_start_use_the_same_specification(self):
+        workflow = json.loads((WORKFLOWS / "start-task.json").read_text())
+        source = next(n["parameters"]["jsCode"] for n in workflow["nodes"]
+                      if n["name"] == "Verify current approval and choose one task")
+        harness = r"""
+const assert = require('node:assert/strict');
+const verify = new Function('$', '$input', SOURCE);
+const user = {id: 42, type: 'User'};
+const comment = (id, body, time) => ({id, body, user,
+    author_association: 'OWNER', created_at: time, updated_at: time,
+    html_url: 'https://example.test/comments/' + id});
+const spec = comment(100, '<!-- basic-a:spec -->\nExact specification', '2026-01-01T00:00:00Z');
+const approval = comment(101, 'factory approve 100', '2026-01-01T00:01:00Z');
+const issue = {id: 1, number: 1, owner: 'test', repo: 'test',
+    product_owner_id: '42', created_at: '2026-01-01T00:00:00Z',
+    labels: [{name: 'factory:ready-for-approval'}]};
+const comments = [spec, approval];
+const run = () => verify(() => ({all: () => [{json: issue}]}),
+    {all: () => [{json: {body: comments}}]});
+let rows = run();
+assert.equal(rows[0].json.action, 'approve');
+assert.deepEqual(rows[0].json.labels, ['factory:approved']);
+comments.push(comment(102, rows[0].json.comment_body, '2026-01-01T00:02:00Z'));
+issue.labels = [{name: 'factory:approved'}];
+assert.deepEqual(run(), [], 'polling must not duplicate the handoff');
+comments.push(comment(103, 'factory start 100 demo-1 factory/demo-1', '2026-01-01T00:03:00Z'));
+rows = run();
+assert.equal(rows[0].json.action, 'start');
+assert.deepEqual(rows[0].json.labels, ['factory:building']);
+comments.push(comment(104, rows[0].json.comment_body, '2026-01-01T00:04:00Z'));
+issue.labels = [{name: 'factory:building'}];
+assert.deepEqual(run(), [], 'polling must not duplicate the start');
+""".replace("SOURCE", json.dumps(source))
+        result = subprocess.run(["node", "-e", harness], text=True,
+                                capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_code_nodes_parse_as_async_javascript(self):
         for filename in EXPECTED:
             data = json.loads((WORKFLOWS / filename).read_text())
