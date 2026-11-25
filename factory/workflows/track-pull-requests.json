@@ -1,0 +1,356 @@
+{
+  "name": "Track Pull Requests",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "tr-schedule",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o",
+              "name": "owner",
+              "value": "REPLACE_WITH_OWNER",
+              "type": "string"
+            },
+            {
+              "id": "r",
+              "name": "repo",
+              "value": "REPLACE_WITH_REPOSITORY",
+              "type": "string"
+            },
+            {
+              "id": "po",
+              "name": "product_owner_id",
+              "value": "201289042",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "tr-inputs",
+      "name": "Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/pulls?state=all&per_page=100'}}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "tr-list",
+      "name": "Read pull requests",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); const repo=(c.owner+'/'+c.repo).toLowerCase(); const re=/\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\\s+#([0-9]+)\\b/gi; const out=[]; for(const pr of all){if(String(pr.base?.repo?.full_name||'').toLowerCase()!==repo)continue;const body=String(pr.body||'');const ids=[...body.matchAll(re)].map(m=>Number(m[1]));for(const number of [...new Set(ids)])out.push({json:{pr,issue_number:number,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}});} return out;"
+      },
+      "id": "tr-filter",
+      "name": "Select linked PRs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Select linked PRs').item.json.owner+'/'+$('Select linked PRs').item.json.repo+'/issues/'+$('Select linked PRs').item.json.issue_number}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "tr-issue",
+      "name": "Read linked Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ref=$('Select linked PRs').item.json; const issue=$json.body; if(!issue||issue.pull_request)throw new Error('Linked Issue could not be verified.'); return {json:{pr:ref.pr,issue,issue_number:ref.issue_number,owner:ref.owner,repo:ref.repo,product_owner_id:ref.product_owner_id}};"
+      },
+      "id": "tr-bind",
+      "name": "Bind PR and Issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/pulls/'+$('Bind PR and Issue').item.json.pr.number+'/reviews?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "tr-reviews",
+      "name": "Read PR reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const contexts=$('Bind PR and Issue').all().map(x=>x.json),responses=$input.all(),groups=new Map(); for(let k=0;k<responses.length;k++){const ix=responses[k].pairedItem?.item??k,ctx=contexts[ix];if(!ctx)continue;const pr=ctx.pr,issue=ctx.issue,reviews=Array.isArray(responses[k].json.body)?responses[k].json.body:[],po=ctx.product_owner_id;const poReviews=reviews.filter(r=>String(r.user?.id)===po&&r.commit_id===pr.head.sha&&['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state)&&r.submitted_at).sort((a,b)=>Date.parse(a.submitted_at)-Date.parse(b.submitted_at));const latest=poReviews[poReviews.length-1];const approved=!!latest&&latest.state==='APPROVED'&&(!pr.merged_at||Date.parse(latest.submitted_at)<Date.parse(pr.merged_at));let state='factory:building';if(pr.merged_at){state=String(pr.merged_by?.id)===po&&approved?'factory:done':'factory:stuck';}else if(pr.state==='closed'){state='factory:waiting-for-you';}else if(pr.draft||latest?.state==='CHANGES_REQUESTED'){state='factory:building';}else{state='factory:your-qa';}const key=String(issue.id);if(!groups.has(key))groups.set(key,{issue,rows:[]});groups.get(key).rows.push({state,pr});} const out=[];for(const g of groups.values()){const states=g.rows.map(x=>x.state);let target;if(states.includes('factory:stuck'))target='factory:stuck';else if(states.includes('factory:your-qa'))target='factory:your-qa';else if(states.includes('factory:building'))target='factory:building';else if(states.includes('factory:done')&&states.filter(x=>x==='factory:done').length===g.rows.filter(x=>x.pr.merged_at).length)target='factory:done';else target='factory:waiting-for-you';const names=(g.issue.labels||[]).map(x=>x.name),life=names.filter(x=>x.startsWith('factory:'));if(life.length!==1||!['factory:building','factory:your-qa','factory:waiting-for-you','factory:stuck','factory:done'].includes(life[0])||life[0]==='factory:done')continue;if(life[0]===target)continue;const labels=[...new Set([...names.filter(x=>!x.startsWith('factory:')),target])];out.push({json:{owner:$('Inputs').first().json.owner,repo:$('Inputs').first().json.repo,number:g.issue.number,labels,target,current:life[0]}});}return out;"
+      },
+      "id": "tr-decide",
+      "name": "Derive Issue lifecycle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "PUT",
+        "url": "={{'https://api.github.com/repos/'+$json.owner+'/'+$json.repo+'/issues/'+$json.number+'/labels'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: $json.labels} }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "tr-update",
+      "name": "Update changed lifecycle label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Read pull requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read pull requests": {
+      "main": [
+        [
+          {
+            "node": "Select linked PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select linked PRs": {
+      "main": [
+        [
+          {
+            "node": "Read linked Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read linked Issue": {
+      "main": [
+        [
+          {
+            "node": "Bind PR and Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bind PR and Issue": {
+      "main": [
+        [
+          {
+            "node": "Read PR reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PR reviews": {
+      "main": [
+        [
+          {
+            "node": "Derive Issue lifecycle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Derive Issue lifecycle": {
+      "main": [
+        [
+          {
+            "node": "Update changed lifecycle label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

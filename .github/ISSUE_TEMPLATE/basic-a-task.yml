@@ -1,0 +1,59 @@
+name: Basic A task
+description: Submit a human-authored task for factory refinement.
+title: "[Factory] "
+labels: ["factory:ideas"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit product intent and measurable acceptance criteria. The factory refines a draft; it does not approve or implement work.
+  - type: textarea
+    id: request
+    attributes:
+      label: Original request
+      description: Describe the user problem and desired behavior. Keep this text as the source request.
+      placeholder: As a ... I want ... so that ...
+    validations:
+      required: true
+  - type: textarea
+    id: benefit
+    attributes:
+      label: User benefit
+      description: Who benefits and how?
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and exclusions
+      description: State what is included and what is explicitly out of scope.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: List observable outcomes and, where known, how they can be verified.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Assumptions, dependencies, and edge cases
+      description: Include relevant constraints and unresolved decisions.
+    validations:
+      required: false
+  - type: textarea
+    id: human-feedback
+    attributes:
+      label: Human feedback for a later refinement
+      description: Leave blank on first submission. To request another refinement, update this section and set the lifecycle label to factory:ideas.
+    validations:
+      required: false
+  - type: checkboxes
+    id: human-attestation
+    attributes:
+      label: Submission
+      options:
+        - label: I personally reviewed and submitted this Issue; it was not submitted by an agent.
+          required: true

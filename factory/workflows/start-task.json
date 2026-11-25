@@ -1,0 +1,418 @@
+{
+  "name": "Start Task",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "st-schedule",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o",
+              "name": "owner",
+              "value": "REPLACE_WITH_OWNER",
+              "type": "string"
+            },
+            {
+              "id": "r",
+              "name": "repo",
+              "value": "REPLACE_WITH_REPOSITORY",
+              "type": "string"
+            },
+            {
+              "id": "po",
+              "name": "product_owner_id",
+              "value": "201289042",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "st-inputs",
+      "name": "Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues?state=open&per_page=100&sort=created&direction=asc'}}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "st-list",
+      "name": "Read open Issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']); const eligible=all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>['factory:ready-for-approval','factory:approved','factory:building','factory:your-qa'].includes(x.name))); const active=eligible.filter(i=>(i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))); if(active.length>1)throw new Error('More than one Issue is active; stop and resolve the active task before proceeding.'); const approved=eligible.filter(i=>(i.labels||[]).some(x=>x.name==='factory:approved')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const ready=eligible.filter(i=>(i.labels||[]).some(x=>x.name==='factory:ready-for-approval')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const chosen=active.length?active:approved.length?[approved[0]]:ready.length?[ready[0]]:[]; return chosen.map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}}));"
+      },
+      "id": "st-candidates",
+      "name": "Select candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Select candidates').item.json.owner+'/'+$('Select candidates').item.json.repo+'/issues/'+$('Select candidates').item.json.number+'/comments?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "st-comments",
+      "name": "Read candidate comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const candidates=$('Select candidates').all().map(x=>x.json); const responses=$input.all(); const rows=responses.map(r=>{const ix=r.pairedItem?.item??0;return {issue:candidates[ix],comments:Array.isArray(r.json.body)?r.json.body:[]};}).filter(x=>x.issue); const isSpec=c=>String(c.body||'').includes('<!-- basic-a:spec -->'); const byTime=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at); const plans=[]; for(const row of rows){const i=row.issue,cs=row.comments,life=(i.labels||[]).map(x=>x.name).find(x=>x.startsWith('factory:')); if(life==='factory:building'||life==='factory:your-qa')continue; const specs=cs.filter(isSpec).sort(byTime); const spec=specs[specs.length-1]; if(!spec||spec.created_at!==spec.updated_at)continue; const sid=String(spec.id); const approvals=cs.filter(c=>c.body?.trim()==='factory approve '+sid&&String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&c.created_at===c.updated_at&&Date.parse(c.created_at)>=Date.parse(spec.created_at)).sort(byTime); const approval=approvals[approvals.length-1]; const withdrawn=cs.some(c=>c.body?.trim()==='factory withdraw '+sid&&String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&Date.parse(c.created_at)>(approval?Date.parse(approval.created_at):Date.parse(spec.created_at))); const handoffMarker='<!-- basic-a:handoff:'+sid+' -->'; const handoffComment=cs.find(c=>String(c.body||'').includes(handoffMarker)); const hasHandoff=!!handoffComment; let action=null,target=life,body=''; if(withdrawn&&(life==='factory:approved'||life==='factory:ready-for-approval')){action='withdraw';target='factory:waiting-for-you';body='Approval was withdrawn by the Product Owner. No task was started. Add feedback and move the Issue to factory:ideas to refine again.';} else if(approval&&life==='factory:ready-for-approval'){action='approve';target='factory:approved';if(!hasHandoff)body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else if(approval&&life==='factory:approved'){if(!hasHandoff){action='handoff';body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else {const starts=cs.map(c=>({c,m:String(c.body||'').trim().match(new RegExp('^factory start '+sid+' ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$'))})).filter(x=>x.m&&x.c.user?.type==='User'&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)&&x.c.created_at===x.c.updated_at&&handoffComment&&Date.parse(x.c.created_at)>Date.parse(handoffComment.created_at)).sort((a,b)=>Date.parse(a.c.created_at)-Date.parse(b.c.created_at));const start=starts[starts.length-1];if(start){const marker='<!-- basic-a:start:'+sid+':'+start.m[1]+' -->';if(!cs.some(c=>String(c.body||'').includes(marker))){action='start';target='factory:building';body=marker+'\\n## Manual execution started\\nRun ID: '+start.m[1]+'\\nBranch: '+start.m[2]+'\\nSpecification comment: '+spec.html_url+'\\nProduct Owner approval: '+approval.html_url+'\\nCodex is started separately by the human operator.';}}}} if(action){const labels=[...new Set([...(i.labels||[]).map(x=>x.name).filter(x=>!x.startsWith('factory:')),target])];plans.push({json:{owner:i.owner,repo:i.repo,number:i.number,action,comment_body:body,labels,should_update:target!==life,issue_id:i.id,created_at:i.created_at}});}} plans.sort((a,b)=>Date.parse(a.json.created_at)-Date.parse(b.json.created_at)); if(plans.length)return [plans[0]]; return [];"
+      },
+      "id": "st-process",
+      "name": "Verify current approval and choose one task",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "body-present",
+              "leftValue": "={{$json.comment_body}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "st-has-comment",
+      "name": "Needs an Issue record?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/comments'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {body: $('Verify current approval and choose one task').item.json.comment_body} }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "st-comment",
+      "name": "Record handoff or start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "update-label",
+              "leftValue": "={{$('Verify current approval and choose one task').item.json.should_update}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "st-label-gate",
+      "name": "Needs lifecycle update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "PUT",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/labels'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: $('Verify current approval and choose one task').item.json.labels} }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "st-label-write",
+      "name": "Set Approved or Building state",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Read open Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read open Issues": {
+      "main": [
+        [
+          {
+            "node": "Select candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select candidates": {
+      "main": [
+        [
+          {
+            "node": "Read candidate comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read candidate comments": {
+      "main": [
+        [
+          {
+            "node": "Verify current approval and choose one task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs an Issue record?": {
+      "main": [
+        [
+          {
+            "node": "Record handoff or start",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs lifecycle update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record handoff or start": {
+      "main": [
+        [
+          {
+            "node": "Needs lifecycle update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs lifecycle update?": {
+      "main": [
+        [
+          {
+            "node": "Set Approved or Building state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
