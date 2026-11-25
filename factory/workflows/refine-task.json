@@ -211,7 +211,7 @@
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ {model: $('Build refinement prompt').item.json.issue.model, prompt: $('Build refinement prompt').item.json.prompt, format: $('Build refinement prompt').item.json.schema, stream: false, options: {temperature: 0, num_predict: 1200}} }}",
+        "jsonBody": "={{ ({model: $('Build refinement prompt').item.json.issue.model, prompt: $('Build refinement prompt').item.json.prompt, format: $('Build refinement prompt').item.json.schema, stream: false, options: {temperature: 0, num_predict: 1200} }) }}",
         "options": {
           "timeout": 120000
         }
