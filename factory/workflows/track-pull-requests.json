@@ -1,0 +1,449 @@
+{
+  "name": "Track Pull Requests",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "tr-1",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o",
+              "name": "owner",
+              "value": "REPLACE_WITH_OWNER",
+              "type": "string"
+            },
+            {
+              "id": "r",
+              "name": "repo",
+              "value": "REPLACE_WITH_REPOSITORY",
+              "type": "string"
+            },
+            {
+              "id": "n",
+              "name": "issue_number",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "po",
+              "name": "product_owner_id",
+              "value": "201289042",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "tr-2",
+      "name": "Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Inputs').first().json.issue_number}}"
+      },
+      "id": "tr-3",
+      "name": "Read Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Inputs').first().json.issue_number+'/comments?per_page=100'}}"
+      },
+      "id": "tr-4",
+      "name": "Read Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg=$('Inputs').first().json, issue=$('Read Issue').first().json, cs=$items('Read Comments').flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); if(!Number.isInteger(Number(cfg.issue_number))||Number(cfg.issue_number)<1)throw new Error('Set a valid Issue number.'); if(issue.pull_request||issue.user?.type!=='User'||!['OWNER','MEMBER','COLLABORATOR'].includes(issue.author_association)||!String(issue.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.'))throw new Error('Only an eligible human Issue can be tracked.'); const life=(issue.labels||[]).map(x=>x.name).filter(x=>x.startsWith('factory:')); if(life.length!==1||!['factory:building','factory:your-qa','factory:waiting-for-you','factory:stuck'].includes(life[0]))throw new Error('Issue must be an admitted task in a delivery lifecycle state.'); const cmd=cs.map(c=>({c,m:String(c.body||'').trim().match(/^factory delivery #([0-9]+)$/)})).find(x=>x.m&&x.c.user?.type==='User'&&x.c.created_at===x.c.updated_at&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)); if(!cmd)throw new Error('A human collaborator must declare one PR: factory delivery #<number>.'); const starts=cs.filter(c=>String(c.user?.id)===String(cfg.product_owner_id)&&String(c.body||'').includes('## Manual execution started')).map(c=>({c,m:String(c.body||'').match(/Snapshot SHA-256: ([a-f0-9]{64})/)})).filter(x=>x.m&&x.c.created_at===x.c.updated_at).sort((a,b)=>Date.parse(b.c.created_at)-Date.parse(a.c.created_at)); if(!starts.length)throw new Error('No verified manual start record exists.'); const digest=starts[0].m[1], snapshots=cs.map(c=>({c,m:String(c.body||'').trim().match(/^factory snapshot sha256:([a-f0-9]{64}) ([a-f0-9]{40}) ([^\\s]+)$/)})).filter(x=>x.m&&x.c.created_at===x.c.updated_at).sort((a,b)=>Date.parse(b.c.created_at)-Date.parse(a.c.created_at)); if(!snapshots.length||snapshots[0].m[1]!==digest)throw new Error('Manual start does not match the latest registered snapshot.'); if(!cs.some(c=>c.body?.trim()==='factory approve sha256:'+digest&&String(c.user?.id)===String(cfg.product_owner_id)&&c.user?.type==='User'&&c.created_at===c.updated_at))throw new Error('Current Product Owner approval is missing.'); if(cs.some(c=>String(c.body||'').trim().startsWith('factory withdraw sha256:'+digest+' ')&&String(c.user?.id)===String(cfg.product_owner_id)))throw new Error('Product Owner withdrew approval.'); return [{json:{owner:cfg.owner,repo:cfg.repo,number:issue.number,labels:(issue.labels||[]).map(x=>x.name),po:String(cfg.product_owner_id),pr_number:Number(cmd.m[1]),comments:cs}}];"
+      },
+      "id": "tr-5",
+      "name": "Prepare tracking",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Prepare tracking').first().json.owner+'/'+$('Prepare tracking').first().json.repo+'/pulls/'+$('Prepare tracking').first().json.pr_number}}"
+      },
+      "id": "tr-6",
+      "name": "Read PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Prepare tracking').first().json.owner+'/'+$('Prepare tracking').first().json.repo+'/commits/'+$('Read PR').first().json.head.sha+'/check-runs?per_page=100'}}"
+      },
+      "id": "tr-7",
+      "name": "Read checks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$('Prepare tracking').first().json, pr=$('Read PR').first().json, cr=$('Read checks').first().json; if(pr.number!==b.pr_number||pr.base?.repo?.full_name?.toLowerCase()!==(b.owner+'/'+b.repo).toLowerCase())throw new Error('Declared PR does not belong to the configured repository.'); const runs=cr.check_runs||[]; const checksPass=runs.length>0&&runs.every(x=>x.status==='completed'&&x.conclusion==='success'); const evidence=String(pr.body||'').toLowerCase().includes('acceptance criteria')&&(String(pr.body||'').toLowerCase().includes('verification evidence')||String(pr.body||'').toLowerCase().includes('test results')); const qa=b.comments.some(c=>c.body?.trim()==='factory qa-accept #'+pr.number+' '+pr.head.sha&&String(c.user?.id)===b.po&&c.user?.type==='User'&&c.created_at===c.updated_at&&Date.parse(c.created_at)<Date.parse(pr.merged_at||0)); let state='factory:building',reason='Waiting for PR checks and acceptance evidence.'; if(pr.state==='closed'&&!pr.merged){state='factory:waiting-for-you';reason='Delivery PR closed without merge.';} else if(pr.merged&&String(pr.merged_by?.id)!==b.po){state='factory:stuck';reason='PR merged by an identity other than the Product Owner.';} else if(pr.merged&&(!qa||!checksPass||!evidence)){state='factory:stuck';reason='Merged PR lacks current Product Owner QA acceptance, passing checks, or acceptance evidence.';} else if(pr.merged&&qa&&checksPass&&evidence){state='factory:done';reason='Merged by Product Owner with current QA acceptance, passing checks, and acceptance evidence.';} else if(pr.state==='open'&&!pr.draft&&checksPass&&evidence){state='factory:your-qa';reason='Open non-draft PR has passing checks and acceptance evidence; Product Owner review is next.';} const newLabels=[...new Set([...b.labels.filter(x=>!x.startsWith('factory:')),state])]; const marker='<!-- basic-a:pr:'+pr.number+':'+pr.head.sha+':'+state+' -->'; const already=b.comments.some(c=>String(c.body||'').includes(marker)); const body=already?'':[marker,'## Pull request status',pr.html_url,'Head: '+pr.head.sha,'Lifecycle: '+state,'Checks: '+runs.length+' total; '+(checksPass?'all passed':'incomplete or failed'),'Acceptance evidence: '+(evidence?'present':'missing'),reason].join('\\n'); return [{json:{owner:b.owner,repo:b.repo,number:b.number,labels:newLabels,body,pr_number:pr.number,state}}];"
+      },
+      "id": "tr-8",
+      "name": "Derive delivery state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "comment-needed",
+              "leftValue": "={{$('Derive delivery state').first().json.body}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "tr-9",
+      "name": "New status record?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Derive delivery state').first().json.owner+'/'+$('Derive delivery state').first().json.repo+'/issues/'+$('Derive delivery state').first().json.number+'/comments'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {body: $('Derive delivery state').first().json.body} }}"
+      },
+      "id": "tr-10",
+      "name": "Record PR status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "PUT",
+        "url": "={{'https://api.github.com/repos/'+$('Derive delivery state').first().json.owner+'/'+$('Derive delivery state').first().json.repo+'/issues/'+$('Derive delivery state').first().json.number+'/labels'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: $('Derive delivery state').first().json.labels} }}"
+      },
+      "id": "tr-11",
+      "name": "Set lifecycle label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2380,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Read Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Issue": {
+      "main": [
+        [
+          {
+            "node": "Read Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Comments": {
+      "main": [
+        [
+          {
+            "node": "Prepare tracking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare tracking": {
+      "main": [
+        [
+          {
+            "node": "Read PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PR": {
+      "main": [
+        [
+          {
+            "node": "Read checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read checks": {
+      "main": [
+        [
+          {
+            "node": "Derive delivery state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Derive delivery state": {
+      "main": [
+        [
+          {
+            "node": "New status record?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New status record?": {
+      "main": [
+        [
+          {
+            "node": "Record PR status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set lifecycle label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record PR status": {
+      "main": [
+        [
+          {
+            "node": "Set lifecycle label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

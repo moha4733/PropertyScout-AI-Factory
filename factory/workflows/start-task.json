@@ -1,0 +1,400 @@
+{
+  "name": "Start Task",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "st-1",
+      "name": "Manual run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o",
+              "name": "owner",
+              "value": "REPLACE_WITH_OWNER",
+              "type": "string"
+            },
+            {
+              "id": "r",
+              "name": "repo",
+              "value": "REPLACE_WITH_REPOSITORY",
+              "type": "string"
+            },
+            {
+              "id": "n",
+              "name": "issue_number",
+              "value": 0,
+              "type": "number"
+            },
+            {
+              "id": "po",
+              "name": "product_owner_id",
+              "value": "201289042",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "st-2",
+      "name": "Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Inputs').first().json.issue_number}}"
+      },
+      "id": "st-3",
+      "name": "Read Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        620,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Inputs').first().json.issue_number+'/comments?per_page=100'}}"
+      },
+      "id": "st-4",
+      "name": "Read Comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg=$('Inputs').first().json, issue=$('Read Issue').first().json; const cs=$items('Read Comments').flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); if(!Number.isInteger(Number(cfg.issue_number))||Number(cfg.issue_number)<1)throw new Error('Set a valid Issue number.'); if(issue.pull_request||issue.state!=='open'||issue.user?.type!=='User'||!String(issue.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')||!['OWNER','MEMBER','COLLABORATOR'].includes(issue.author_association))throw new Error('Not an eligible human-authored Issue.'); const labels=(issue.labels||[]).map(x=>x.name),life=labels.filter(x=>x.startsWith('factory:')); if(life.length!==1||!['factory:approved','factory:building'].includes(life[0]))throw new Error('Issue must have exactly one Approved or Building lifecycle label.'); const registrations=cs.map(c=>({c,m:String(c.body||'').trim().match(/^factory snapshot sha256:([a-f0-9]{64}) ([a-f0-9]{40}) ([^\\s]+)$/)})).filter(x=>x.m&&x.c.user?.type==='User'&&x.c.created_at===x.c.updated_at&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)).sort((a,b)=>Date.parse(b.c.created_at)-Date.parse(a.c.created_at)); if(!registrations.length)throw new Error('No human-registered immutable snapshot found.'); const reg=registrations[0],digest=reg.m[1],expectedPath='factory/specifications/issues/'+issue.number+'/snapshots/'+digest+'.json'; if(reg.m[3]!==expectedPath)throw new Error('Snapshot path is outside the expected Issue archive.'); const approvals=cs.filter(c=>c.body?.trim()==='factory approve sha256:'+digest&&String(c.user?.id)===String(cfg.product_owner_id)&&c.user?.type==='User'&&c.created_at===c.updated_at&&Date.parse(c.created_at)>=Date.parse(reg.c.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)); if(!approvals.length)throw new Error('Current unedited Product Owner approval for this snapshot is missing.'); if(cs.some(c=>String(c.body||'').trim().startsWith('factory withdraw sha256:'+digest+' ')&&String(c.user?.id)===String(cfg.product_owner_id)))throw new Error('Product Owner withdrew approval for this snapshot.'); return [{json:{owner:cfg.owner,repo:cfg.repo,number:issue.number,issue_id:issue.id,node_id:issue.node_id,product_owner_id:String(cfg.product_owner_id),digest,commit:reg.m[2],path:reg.m[3],labels,comments:cs}}];"
+      },
+      "id": "st-5",
+      "name": "Prepare snapshot check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Prepare snapshot check').first().json.owner+'/'+$('Prepare snapshot check').first().json.repo+'/contents/'+$('Prepare snapshot check').first().json.path+'?ref='+$('Prepare snapshot check').first().json.commit}}"
+      },
+      "id": "st-6",
+      "name": "Read immutable snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1280,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$('Prepare snapshot check').first().json, file=$json; if(file.encoding!=='base64'||typeof file.content!=='string')throw new Error('Snapshot content unavailable.'); const bin=atob(file.content.replace(/\\s/g,'')); const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)); const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join(''); if(actual!==b.digest)throw new Error('Snapshot SHA-256 mismatch.'); const raw=new TextDecoder().decode(bytes); let snap; try{snap=JSON.parse(raw)}catch{throw new Error('Snapshot JSON is invalid.')} if(Number(snap.issue_id)!==Number(b.number)||!Array.isArray(snap.criteria)||!snap.criteria.length||(snap.unresolved_questions||[]).length)throw new Error('Snapshot is incomplete or bound to another Issue.'); const handoffId=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.node_id+':'+b.digest)))).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16); const starts=b.comments.filter(c=>String(c.body||'').trim().startsWith('factory start ')&&c.user?.type==='User'&&['OWNER','MEMBER','COLLABORATOR'].includes(c.author_association)); const start=starts.map(c=>({c,m:c.body.trim().match(/^factory start ([a-f0-9]{16}) ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$/)})).find(x=>x.m&&x.m[1]===handoffId); const mode=start?'start':'handoff'; if(mode==='start'&&b.labels.filter(x=>x.startsWith('factory:')).length!==1)throw new Error('Conflicting lifecycle labels.'); if(mode==='start'&&!['factory:approved','factory:building'].includes(b.labels.find(x=>x.startsWith('factory:'))))throw new Error('Start blocked by lifecycle state.'); const marker='<!-- basic-a:'+mode+':'+handoffId+(start?':'+start.m[2]:'')+' -->'; if(b.comments.some(c=>String(c.body||'').includes(marker)))throw new Error('This handoff/start record already exists.'); const body=mode==='handoff'?marker+'\\n## Approved task handoff\\nIssue: #'+b.number+'\\nSnapshot SHA-256: '+b.digest+'\\nApproval: '+approvalsLink(b.comments,b.digest,b.product_owner_id)+'\\n\\n'+JSON.stringify(snap,null,2)+'\\n\\nTo start manually, comment: `factory start '+handoffId+' <run-id> <feature-branch>`\\nThis workflow does not launch Codex.':marker+'\\n## Manual execution started\\nRun ID: '+start.m[2]+'\\nBranch: '+start.m[3]+'\\nSnapshot SHA-256: '+b.digest+'\\n\\nCodex remains a manual operator action.'; function approvalsLink(cs,d,p){const c=cs.find(x=>x.body?.trim()==='factory approve sha256:'+d&&String(x.user?.id)===p&&x.created_at===x.updated_at);return c?.html_url||'verified Product Owner approval comment'} const labels=mode==='start'?[...new Set([...b.labels.filter(x=>!x.startsWith('factory:')&&x!=='factory:approved'),'factory:building'])]:b.labels; return [{json:{owner:b.owner,repo:b.repo,number:b.number,mode,labels,body}}];"
+      },
+      "id": "st-7",
+      "name": "Verify approval and prepare handoff",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1500,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Verify approval and prepare handoff').first().json.owner+'/'+$('Verify approval and prepare handoff').first().json.repo+'/issues/'+$('Verify approval and prepare handoff').first().json.number+'/comments'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {body: $('Verify approval and prepare handoff').first().json.body} }}"
+      },
+      "id": "st-8",
+      "name": "Record handoff or manual start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1720,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-start",
+              "leftValue": "={{$('Verify approval and prepare handoff').first().json.mode}}",
+              "rightValue": "start",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "st-9",
+      "name": "Was manually started?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        },
+        "method": "PUT",
+        "url": "={{'https://api.github.com/repos/'+$('Verify approval and prepare handoff').first().json.owner+'/'+$('Verify approval and prepare handoff').first().json.repo+'/issues/'+$('Verify approval and prepare handoff').first().json.number+'/labels'}}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: $('Verify approval and prepare handoff').first().json.labels} }}"
+      },
+      "id": "st-10",
+      "name": "Set Building label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2160,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "Manual run": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Read Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Issue": {
+      "main": [
+        [
+          {
+            "node": "Read Comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Comments": {
+      "main": [
+        [
+          {
+            "node": "Prepare snapshot check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare snapshot check": {
+      "main": [
+        [
+          {
+            "node": "Read immutable snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read immutable snapshot": {
+      "main": [
+        [
+          {
+            "node": "Verify approval and prepare handoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify approval and prepare handoff": {
+      "main": [
+        [
+          {
+            "node": "Record handoff or manual start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record handoff or manual start": {
+      "main": [
+        [
+          {
+            "node": "Was manually started?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was manually started?": {
+      "main": [
+        [
+          {
+            "node": "Set Building label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
