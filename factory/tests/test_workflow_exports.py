@@ -85,6 +85,26 @@ class WorkflowExportTests(unittest.TestCase):
         self.assertIn("pulls?state=all", raw)
         self.assertIn("/reviews?per_page=100", raw)
 
+    def test_expression_parameters_have_no_premature_closing_delimiter(self):
+        # n8n closes an expression at the first double brace, including when
+        # JavaScript nested object literals would otherwise parse correctly.
+        def inspect(value):
+            if isinstance(value, dict):
+                for child in value.values():
+                    inspect(child)
+            elif isinstance(value, list):
+                for child in value:
+                    inspect(child)
+            elif isinstance(value, str) and value.startswith("={{"):
+                self.assertTrue(value.endswith("}}"))
+                self.assertNotIn("}}", value[3:-2])
+
+        for filename in EXPECTED:
+            with self.subTest(workflow=filename):
+                data = json.loads((WORKFLOWS / filename).read_text())
+                for node in data["nodes"]:
+                    inspect(node["parameters"])
+
     def test_code_nodes_parse_as_async_javascript(self):
         for filename in EXPECTED:
             data = json.loads((WORKFLOWS / filename).read_text())
