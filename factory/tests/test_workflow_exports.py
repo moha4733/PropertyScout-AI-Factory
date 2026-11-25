@@ -12,7 +12,7 @@ EXPECTED = {
     "track-pull-requests.json": "Track Pull Requests",
 }
 ALLOWED_TYPES = {
-    "n8n-nodes-base.manualTrigger",
+    "n8n-nodes-base.scheduleTrigger",
     "n8n-nodes-base.set",
     "n8n-nodes-base.httpRequest",
     "n8n-nodes-base.code",
@@ -29,6 +29,10 @@ class WorkflowExportTests(unittest.TestCase):
                 self.assertEqual(data["name"], expected_name)
                 self.assertFalse(data.get("active", False))
                 self.assertTrue(data["nodes"])
+                self.assertEqual(
+                    sum(node["type"] == "n8n-nodes-base.scheduleTrigger" for node in data["nodes"]),
+                    1,
+                )
 
     def test_node_types_and_connections_are_local_and_resolvable(self):
         for filename in EXPECTED:
@@ -59,6 +63,27 @@ class WorkflowExportTests(unittest.TestCase):
                     self.assertFalse(url.startswith("={{$json.") and "https://" not in url)
                     if "api.github.com" in url:
                         self.assertEqual(node["parameters"].get("nodeCredentialType"), "githubApi")
+
+    def test_workflows_use_current_issue_state_without_snapshot_or_extra_qa_commands(self):
+        raw = "\n".join((WORKFLOWS / name).read_text() for name in EXPECTED)
+        lowered = raw.lower()
+        for removed in (
+            "factory refine",
+            "factory snapshot",
+            "factory approve sha256",
+            "sha256",
+            "factory qa-accept",
+            "projectsv2",
+        ):
+            with self.subTest(removed=removed):
+                self.assertNotIn(removed, lowered)
+        self.assertIn("factory approve ", raw)
+        self.assertIn("factory start ", raw)
+        self.assertIn("factory:building", raw)
+        self.assertIn("factory:your-qa", raw)
+        self.assertIn("llama3.2:3b", raw)
+        self.assertIn("pulls?state=all", raw)
+        self.assertIn("/reviews?per_page=100", raw)
 
     def test_code_nodes_parse_as_async_javascript(self):
         for filename in EXPECTED:

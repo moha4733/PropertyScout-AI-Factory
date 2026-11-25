@@ -2,14 +2,23 @@
   "name": "Start Task",
   "nodes": [
     {
-      "parameters": {},
-      "id": "st-1",
-      "name": "Manual run",
-      "type": "n8n-nodes-base.manualTrigger",
-      "typeVersion": 1,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "st-schedule",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
       "position": [
         200,
-        260
+        360
       ]
     },
     {
@@ -30,12 +39,6 @@
               "type": "string"
             },
             {
-              "id": "n",
-              "name": "issue_number",
-              "value": 0,
-              "type": "number"
-            },
-            {
               "id": "po",
               "name": "product_owner_id",
               "value": "201289042",
@@ -46,13 +49,13 @@
         "includeOtherFields": false,
         "options": {}
       },
-      "id": "st-2",
+      "id": "st-inputs",
       "name": "Inputs",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        400,
-        260
+        420,
+        360
       ]
     },
     {
@@ -72,65 +75,33 @@
             }
           ]
         },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues?state=open&per_page=100&sort=created&direction=asc'}}",
         "options": {
           "timeout": 20000
-        },
-        "method": "GET",
-        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Inputs').first().json.issue_number}}"
+        }
       },
-      "id": "st-3",
-      "name": "Read Issue",
+      "id": "st-list",
+      "name": "Read open Issues",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        620,
-        260
-      ]
-    },
-    {
-      "parameters": {
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "githubApi",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Accept",
-              "value": "application/vnd.github+json"
-            },
-            {
-              "name": "X-GitHub-Api-Version",
-              "value": "2022-11-28"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 20000
-        },
-        "method": "GET",
-        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Inputs').first().json.issue_number+'/comments?per_page=100'}}"
-      },
-      "id": "st-4",
-      "name": "Read Comments",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        840,
-        260
+        640,
+        360
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cfg=$('Inputs').first().json, issue=$('Read Issue').first().json; const cs=$items('Read Comments').flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); if(!Number.isInteger(Number(cfg.issue_number))||Number(cfg.issue_number)<1)throw new Error('Set a valid Issue number.'); if(issue.pull_request||issue.state!=='open'||issue.user?.type!=='User'||!String(issue.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')||!['OWNER','MEMBER','COLLABORATOR'].includes(issue.author_association))throw new Error('Not an eligible human-authored Issue.'); const labels=(issue.labels||[]).map(x=>x.name),life=labels.filter(x=>x.startsWith('factory:')); if(life.length!==1||!['factory:approved','factory:building'].includes(life[0]))throw new Error('Issue must have exactly one Approved or Building lifecycle label.'); const registrations=cs.map(c=>({c,m:String(c.body||'').trim().match(/^factory snapshot sha256:([a-f0-9]{64}) ([a-f0-9]{40}) ([^\\s]+)$/)})).filter(x=>x.m&&x.c.user?.type==='User'&&x.c.created_at===x.c.updated_at&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)).sort((a,b)=>Date.parse(b.c.created_at)-Date.parse(a.c.created_at)); if(!registrations.length)throw new Error('No human-registered immutable snapshot found.'); const reg=registrations[0],digest=reg.m[1],expectedPath='factory/specifications/issues/'+issue.number+'/snapshots/'+digest+'.json'; if(reg.m[3]!==expectedPath)throw new Error('Snapshot path is outside the expected Issue archive.'); const approvals=cs.filter(c=>c.body?.trim()==='factory approve sha256:'+digest&&String(c.user?.id)===String(cfg.product_owner_id)&&c.user?.type==='User'&&c.created_at===c.updated_at&&Date.parse(c.created_at)>=Date.parse(reg.c.created_at)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)); if(!approvals.length)throw new Error('Current unedited Product Owner approval for this snapshot is missing.'); if(cs.some(c=>String(c.body||'').trim().startsWith('factory withdraw sha256:'+digest+' ')&&String(c.user?.id)===String(cfg.product_owner_id)))throw new Error('Product Owner withdrew approval for this snapshot.'); return [{json:{owner:cfg.owner,repo:cfg.repo,number:issue.number,issue_id:issue.id,node_id:issue.node_id,product_owner_id:String(cfg.product_owner_id),digest,commit:reg.m[2],path:reg.m[3],labels,comments:cs}}];"
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']); const eligible=all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>['factory:ready-for-approval','factory:approved','factory:building','factory:your-qa'].includes(x.name))); const active=eligible.filter(i=>(i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))); if(active.length>1)throw new Error('More than one Issue is active; stop and resolve the active task before proceeding.'); const approved=eligible.filter(i=>(i.labels||[]).some(x=>x.name==='factory:approved')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const ready=eligible.filter(i=>(i.labels||[]).some(x=>x.name==='factory:ready-for-approval')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const chosen=active.length?active:approved.length?[approved[0]]:ready.length?[ready[0]]:[]; return chosen.map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}}));"
       },
-      "id": "st-5",
-      "name": "Prepare snapshot check",
+      "id": "st-candidates",
+      "name": "Select candidates",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1060,
-        260
+        860,
+        360
       ]
     },
     {
@@ -150,33 +121,71 @@
             }
           ]
         },
-        "options": {
-          "timeout": 20000
-        },
         "method": "GET",
-        "url": "={{'https://api.github.com/repos/'+$('Prepare snapshot check').first().json.owner+'/'+$('Prepare snapshot check').first().json.repo+'/contents/'+$('Prepare snapshot check').first().json.path+'?ref='+$('Prepare snapshot check').first().json.commit}}"
+        "url": "={{'https://api.github.com/repos/'+$('Select candidates').item.json.owner+'/'+$('Select candidates').item.json.repo+'/issues/'+$('Select candidates').item.json.number+'/comments?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
       },
-      "id": "st-6",
-      "name": "Read immutable snapshot",
+      "id": "st-comments",
+      "name": "Read candidate comments",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1280,
-        260
+        1080,
+        360
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const b=$('Prepare snapshot check').first().json, file=$json; if(file.encoding!=='base64'||typeof file.content!=='string')throw new Error('Snapshot content unavailable.'); const bin=atob(file.content.replace(/\\s/g,'')); const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0)); const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join(''); if(actual!==b.digest)throw new Error('Snapshot SHA-256 mismatch.'); const raw=new TextDecoder().decode(bytes); let snap; try{snap=JSON.parse(raw)}catch{throw new Error('Snapshot JSON is invalid.')} if(Number(snap.issue_id)!==Number(b.number)||!Array.isArray(snap.criteria)||!snap.criteria.length||(snap.unresolved_questions||[]).length)throw new Error('Snapshot is incomplete or bound to another Issue.'); const handoffId=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(b.node_id+':'+b.digest)))).map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16); const starts=b.comments.filter(c=>String(c.body||'').trim().startsWith('factory start ')&&c.user?.type==='User'&&['OWNER','MEMBER','COLLABORATOR'].includes(c.author_association)); const start=starts.map(c=>({c,m:c.body.trim().match(/^factory start ([a-f0-9]{16}) ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$/)})).find(x=>x.m&&x.m[1]===handoffId); const mode=start?'start':'handoff'; if(mode==='start'&&b.labels.filter(x=>x.startsWith('factory:')).length!==1)throw new Error('Conflicting lifecycle labels.'); if(mode==='start'&&!['factory:approved','factory:building'].includes(b.labels.find(x=>x.startsWith('factory:'))))throw new Error('Start blocked by lifecycle state.'); const marker='<!-- basic-a:'+mode+':'+handoffId+(start?':'+start.m[2]:'')+' -->'; if(b.comments.some(c=>String(c.body||'').includes(marker)))throw new Error('This handoff/start record already exists.'); const body=mode==='handoff'?marker+'\\n## Approved task handoff\\nIssue: #'+b.number+'\\nSnapshot SHA-256: '+b.digest+'\\nApproval: '+approvalsLink(b.comments,b.digest,b.product_owner_id)+'\\n\\n'+JSON.stringify(snap,null,2)+'\\n\\nTo start manually, comment: `factory start '+handoffId+' <run-id> <feature-branch>`\\nThis workflow does not launch Codex.':marker+'\\n## Manual execution started\\nRun ID: '+start.m[2]+'\\nBranch: '+start.m[3]+'\\nSnapshot SHA-256: '+b.digest+'\\n\\nCodex remains a manual operator action.'; function approvalsLink(cs,d,p){const c=cs.find(x=>x.body?.trim()==='factory approve sha256:'+d&&String(x.user?.id)===p&&x.created_at===x.updated_at);return c?.html_url||'verified Product Owner approval comment'} const labels=mode==='start'?[...new Set([...b.labels.filter(x=>!x.startsWith('factory:')&&x!=='factory:approved'),'factory:building'])]:b.labels; return [{json:{owner:b.owner,repo:b.repo,number:b.number,mode,labels,body}}];"
+        "jsCode": "const candidates=$('Select candidates').all().map(x=>x.json); const responses=$input.all(); const rows=responses.map(r=>{const ix=r.pairedItem?.item??0;return {issue:candidates[ix],comments:Array.isArray(r.json.body)?r.json.body:[]};}).filter(x=>x.issue); const isSpec=c=>String(c.body||'').includes('<!-- basic-a:spec -->'); const byTime=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at); const plans=[]; for(const row of rows){const i=row.issue,cs=row.comments,life=(i.labels||[]).map(x=>x.name).find(x=>x.startsWith('factory:')); if(life==='factory:building'||life==='factory:your-qa')continue; const specs=cs.filter(isSpec).sort(byTime); const spec=specs[specs.length-1]; if(!spec||spec.created_at!==spec.updated_at)continue; const sid=String(spec.id); const approvals=cs.filter(c=>c.body?.trim()==='factory approve '+sid&&String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&c.created_at===c.updated_at&&Date.parse(c.created_at)>=Date.parse(spec.created_at)).sort(byTime); const approval=approvals[approvals.length-1]; const withdrawn=cs.some(c=>c.body?.trim()==='factory withdraw '+sid&&String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&Date.parse(c.created_at)>(approval?Date.parse(approval.created_at):Date.parse(spec.created_at))); const handoffMarker='<!-- basic-a:handoff:'+sid+' -->'; const handoffComment=cs.find(c=>String(c.body||'').includes(handoffMarker)); const hasHandoff=!!handoffComment; let action=null,target=life,body=''; if(withdrawn&&(life==='factory:approved'||life==='factory:ready-for-approval')){action='withdraw';target='factory:waiting-for-you';body='Approval was withdrawn by the Product Owner. No task was started. Add feedback and move the Issue to factory:ideas to refine again.';} else if(approval&&life==='factory:ready-for-approval'){action='approve';target='factory:approved';if(!hasHandoff)body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else if(approval&&life==='factory:approved'){if(!hasHandoff){action='handoff';body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else {const starts=cs.map(c=>({c,m:String(c.body||'').trim().match(new RegExp('^factory start '+sid+' ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$'))})).filter(x=>x.m&&x.c.user?.type==='User'&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)&&x.c.created_at===x.c.updated_at&&handoffComment&&Date.parse(x.c.created_at)>Date.parse(handoffComment.created_at)).sort((a,b)=>Date.parse(a.c.created_at)-Date.parse(b.c.created_at));const start=starts[starts.length-1];if(start){const marker='<!-- basic-a:start:'+sid+':'+start.m[1]+' -->';if(!cs.some(c=>String(c.body||'').includes(marker))){action='start';target='factory:building';body=marker+'\\n## Manual execution started\\nRun ID: '+start.m[1]+'\\nBranch: '+start.m[2]+'\\nSpecification comment: '+spec.html_url+'\\nProduct Owner approval: '+approval.html_url+'\\nCodex is started separately by the human operator.';}}}} if(action){const labels=[...new Set([...(i.labels||[]).map(x=>x.name).filter(x=>!x.startsWith('factory:')),target])];plans.push({json:{owner:i.owner,repo:i.repo,number:i.number,action,comment_body:body,labels,should_update:target!==life,issue_id:i.id,created_at:i.created_at}});}} plans.sort((a,b)=>Date.parse(a.json.created_at)-Date.parse(b.json.created_at)); if(plans.length)return [plans[0]]; return [];"
       },
-      "id": "st-7",
-      "name": "Verify approval and prepare handoff",
+      "id": "st-process",
+      "name": "Verify current approval and choose one task",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1500,
-        260
+        1300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "body-present",
+              "leftValue": "={{$json.comment_body}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "st-has-comment",
+      "name": "Needs an Issue record?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        360
       ]
     },
     {
@@ -195,23 +204,29 @@
               "value": "2022-11-28"
             }
           ]
-        },
-        "options": {
-          "timeout": 20000
         },
         "method": "POST",
-        "url": "={{'https://api.github.com/repos/'+$('Verify approval and prepare handoff').first().json.owner+'/'+$('Verify approval and prepare handoff').first().json.repo+'/issues/'+$('Verify approval and prepare handoff').first().json.number+'/comments'}}",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/comments'}}",
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ {body: $('Verify approval and prepare handoff').first().json.body} }}"
+        "jsonBody": "={{ {body: $('Verify current approval and choose one task').item.json.comment_body} }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
       },
-      "id": "st-8",
-      "name": "Record handoff or manual start",
+      "id": "st-comment",
+      "name": "Record handoff or start",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1720,
+        1740,
         260
       ]
     },
@@ -225,12 +240,12 @@
           },
           "conditions": [
             {
-              "id": "is-start",
-              "leftValue": "={{$('Verify approval and prepare handoff').first().json.mode}}",
-              "rightValue": "start",
+              "id": "update-label",
+              "leftValue": "={{$('Verify current approval and choose one task').item.json.should_update}}",
+              "rightValue": true,
               "operator": {
-                "type": "string",
-                "operation": "equals"
+                "type": "boolean",
+                "operation": "true"
               }
             }
           ],
@@ -238,13 +253,13 @@
         },
         "options": {}
       },
-      "id": "st-9",
-      "name": "Was manually started?",
+      "id": "st-label-gate",
+      "name": "Needs lifecycle update?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1940,
-        260
+        1960,
+        360
       ]
     },
     {
@@ -264,28 +279,34 @@
             }
           ]
         },
-        "options": {
-          "timeout": 20000
-        },
         "method": "PUT",
-        "url": "={{'https://api.github.com/repos/'+$('Verify approval and prepare handoff').first().json.owner+'/'+$('Verify approval and prepare handoff').first().json.repo+'/issues/'+$('Verify approval and prepare handoff').first().json.number+'/labels'}}",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/labels'}}",
         "sendBody": true,
         "contentType": "json",
         "specifyBody": "json",
-        "jsonBody": "={{ {labels: $('Verify approval and prepare handoff').first().json.labels} }}"
+        "jsonBody": "={{ {labels: $('Verify current approval and choose one task').item.json.labels} }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
       },
-      "id": "st-10",
-      "name": "Set Building label",
+      "id": "st-label-write",
+      "name": "Set Approved or Building state",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2160,
-        160
+        2180,
+        360
       ]
     }
   ],
   "connections": {
-    "Manual run": {
+    "Every 2 minutes": {
       "main": [
         [
           {
@@ -300,84 +321,80 @@
       "main": [
         [
           {
-            "node": "Read Issue",
+            "node": "Read open Issues",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read Issue": {
+    "Read open Issues": {
       "main": [
         [
           {
-            "node": "Read Comments",
+            "node": "Select candidates",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read Comments": {
+    "Select candidates": {
       "main": [
         [
           {
-            "node": "Prepare snapshot check",
+            "node": "Read candidate comments",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Prepare snapshot check": {
+    "Read candidate comments": {
       "main": [
         [
           {
-            "node": "Read immutable snapshot",
+            "node": "Verify current approval and choose one task",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read immutable snapshot": {
+    "Needs an Issue record?": {
       "main": [
         [
           {
-            "node": "Verify approval and prepare handoff",
+            "node": "Record handoff or start",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs lifecycle update?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Verify approval and prepare handoff": {
+    "Record handoff or start": {
       "main": [
         [
           {
-            "node": "Record handoff or manual start",
+            "node": "Needs lifecycle update?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Record handoff or manual start": {
+    "Needs lifecycle update?": {
       "main": [
         [
           {
-            "node": "Was manually started?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Was manually started?": {
-      "main": [
-        [
-          {
-            "node": "Set Building label",
+            "node": "Set Approved or Building state",
             "type": "main",
             "index": 0
           }
@@ -386,6 +403,7 @@
       ]
     }
   },
+  "active": false,
   "settings": {
     "executionOrder": "v1",
     "saveDataErrorExecution": "none",

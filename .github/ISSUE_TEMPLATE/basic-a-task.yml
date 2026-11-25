@@ -43,6 +43,13 @@ body:
       description: Include relevant constraints and unresolved decisions.
     validations:
       required: false
+  - type: textarea
+    id: human-feedback
+    attributes:
+      label: Human feedback for a later refinement
+      description: Leave blank on first submission. To request another refinement, update this section and set the lifecycle label to factory:ideas.
+    validations:
+      required: false
   - type: checkboxes
     id: human-attestation
     attributes:

@@ -24,9 +24,13 @@
 
 <!-- Ready for approval requires this section to be empty. -->
 
+## Human feedback
+
+<!-- For another refinement, add feedback here and set the lifecycle label to factory:ideas. -->
+
 ## Refinement record
 
 - Model:
 - Prompt revision:
 - Refined at (UTC):
-- Snapshot SHA-256:
+- Specification comment ID:
