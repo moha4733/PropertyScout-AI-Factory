@@ -49,6 +49,12 @@
               "name": "ollama_url",
               "value": "http://host.docker.internal:11434/api/generate",
               "type": "string"
+            },
+            {
+              "id": "excluded",
+              "name": "excluded_issue_numbers",
+              "value": "",
+              "type": "string"
             }
           ]
         },
@@ -99,7 +105,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Inputs').first().json; const all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); const ok=new Set(['OWNER','MEMBER','COLLABORATOR']); return all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>x.name==='factory:ideas')).map(i=>({json:{...i,owner:c.owner,repo:c.repo,model:c.model,ollama_url:c.ollama_url}}));"
+        "jsCode": "const c=$('Inputs').first().json; const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);})); const all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); const ok=new Set(['OWNER','MEMBER','COLLABORATOR']); return all.filter(i=>!excluded.has(Number(i.number))&&!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>x.name==='factory:ideas')).map(i=>({json:{...i,owner:c.owner,repo:c.repo,model:c.model,ollama_url:c.ollama_url}}));"
       },
       "id": "rf-select",
       "name": "Select Ideas Issues",
