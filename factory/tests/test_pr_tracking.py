@@ -72,6 +72,8 @@ for(const change of changes) {
  const c=clone(ctx);change(c.pr);
  const reviews=[{user,state:'APPROVED',commit_id:'current-head',submitted_at:'2026-01-01T00:05:30Z'}];
  assert.equal(evaluate(c,comments,reviews).result[0].json.target,'factory:stuck');
+ c.issue.labels=[{name:'factory:stuck'}];
+ assert.deepEqual(evaluate(c,comments,reviews).result,[],'Unauthorized merges must leave Stuck unchanged');
 }
 ''')
 
@@ -82,7 +84,9 @@ const eventChanges=[es=>es.splice(0,1),es=>es[0].actor={id:42,type:'Bot'},
  es=>es[0].commit_id='other-merge',
  es=>es.push({event:'auto_merge_enabled',created_at:'2026-01-01T00:05:30Z'})];
 for(const change of eventChanges){const es=clone(timeline);change(es);
- assert.equal(evaluate(ctx,comments,[],es).result[0].json.target,'factory:stuck');}
+ assert.equal(evaluate(ctx,comments,[],es).result[0].json.target,'factory:stuck');
+ const c=clone(ctx);c.issue.labels=[{name:'factory:stuck'}];
+ assert.deepEqual(evaluate(c,comments,[],es).result,[],'Invalid merge evidence must leave Stuck unchanged');}
 const es=clone(timeline);
 es.push({event:'auto_merge_enabled',created_at:'2026-01-01T00:05:00Z'},
  {event:'auto_merge_disabled',created_at:'2026-01-01T00:05:30Z'});
@@ -127,6 +131,31 @@ c.pr.draft=false;
 assert.equal(evaluate(c,comments,[{user,state:'CHANGES_REQUESTED',commit_id:'current-head',submitted_at:'2026-01-01T00:05:30Z'}]).result[0].json.target,'factory:building');
 c.pr.state='closed';
 assert.equal(evaluate(c).result[0].json.target,'factory:waiting-for-you');
+''')
+
+    def test_stuck_remains_stuck_for_every_unmerged_pr_state(self):
+        self.run_scenario(r'''
+for(const state of ['open','draft','changes-requested','closed']) {
+ const c=clone(ctx);c.issue.labels=[{name:'factory:stuck'},{name:'keep-me'}];
+ c.pr.merged=false;c.pr.merged_at=null;c.pr.state=state==='closed'?'closed':'open';
+ c.pr.draft=state==='draft';
+ const reviews=state==='changes-requested'?
+  [{user,state:'CHANGES_REQUESTED',commit_id:'current-head',submitted_at:'2026-01-01T00:05:30Z'}]:[];
+ assert.deepEqual(evaluate(c,comments,reviews).result,[],
+  'Stuck must remain unchanged for '+state+' PR');
+}
+''')
+
+    def test_stuck_does_not_recover_with_an_unresolved_linked_pr(self):
+        self.run_scenario(r'''
+const good={...clone(ctx),task_verified:true};good.issue.labels=[{name:'factory:stuck'}];
+const unresolved=clone(good);unresolved.pr.number=3;unresolved.pr.merged=false;
+unresolved.pr.merged_at=null;unresolved.pr.state='closed';
+const rows=derive(name=>name==='Inputs'?{first:()=>({json:config})}:
+ name==='Read PR reviews'?{all:()=>[0,1].map(item=>({json:{body:[]},pairedItem:{item}}))}:
+ {all:()=>[good,unresolved].map(json=>({json}))},
+ {all:()=>[0,1].map(item=>({json:{body:timeline,headers:{}},pairedItem:{item}}))});
+assert.deepEqual(rows,[],'Every linked PR must satisfy completion checks before Stuck recovery');
 ''')
 
     def test_ambiguous_labels_fail_closed(self):
