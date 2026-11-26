@@ -92,6 +92,38 @@
     },
     {
       "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/pulls/'+$json.number}}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "tr-details",
+      "name": "Read PR details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        360
+      ]
+    },
+    {
+      "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); const repo=(c.owner+'/'+c.repo).toLowerCase(); const re=/\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\\s+#([0-9]+)\\b/gi; const out=[]; for(const pr of all){if(String(pr.base?.repo?.full_name||'').toLowerCase()!==repo)continue;const body=String(pr.body||'');const ids=[...body.matchAll(re)].map(m=>Number(m[1]));for(const number of [...new Set(ids)])out.push({json:{pr,issue_number:number,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}});} return out;"
       },
@@ -100,7 +132,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        860,
+        1080,
         360
       ]
     },
@@ -138,7 +170,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1080,
+        1300,
         360
       ]
     },
@@ -152,7 +184,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1300,
+        1520,
         360
       ]
     },
@@ -174,7 +206,59 @@
           ]
         },
         "method": "GET",
-        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/pulls/'+$('Bind PR and Issue').item.json.pr.number+'/reviews?per_page=100'}}",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Bind PR and Issue').item.json.issue_number+'/comments?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "tr-comments",
+      "name": "Read Issue comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ctx = $('Bind PR and Issue').item.json;\nconst comments = Array.isArray($json.body) ? $json.body : [];\nif (String($json.headers?.link || '').includes('rel=\"next\"')) throw new Error('Issue comments exceed one page; no lifecycle update is safe.');\nconst issue = ctx.issue, pr = ctx.pr, po = String(ctx.product_owner_id);\nconst human = c => c.user?.type === 'User' && ['OWNER','MEMBER','COLLABORATOR'].includes(c.author_association);\nconst unedited = c => c.created_at === c.updated_at;\nconst time = c => Date.parse(c.created_at);\nconst specs = comments.filter(c => String(c.body || '').trimStart().startsWith('<!-- basic-a:spec -->')).sort((a,b) => time(a)-time(b));\nconst spec = specs[specs.length-1];\nlet verified = false;\nif (spec && unedited(spec)) {\n  const sid = String(spec.id);\n  const approvals = comments.filter(c => c.body?.trim() === 'factory approve '+sid && c.user?.type === 'User' && String(c.user.id) === po && unedited(c) && time(c) >= time(spec)).sort((a,b) => time(a)-time(b));\n  const approval = approvals[approvals.length-1];\n  const withdrawn = comments.some(c => c.body?.trim() === 'factory withdraw '+sid && c.user?.type === 'User' && String(c.user.id) === po && time(c) > (approval ? time(approval) : time(spec)));\n  const handoff = comments.find(c => String(c.body || '').startsWith('<!-- basic-a:handoff:'+sid+' -->') && unedited(c) && approval && time(c) >= time(approval));\n  const starts = comments.map(c => ({c, m: String(c.body || '').trim().match(new RegExp('^factory start '+sid+' ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$'))})).filter(x => x.m && human(x.c) && unedited(x.c) && handoff && time(x.c) > time(handoff)).sort((a,b) => time(a.c)-time(b.c));\n  const start = starts[starts.length-1];\n  const record = start && comments.find(c => String(c.body || '').startsWith('<!-- basic-a:start:'+sid+':'+start.m[1]+' -->') && String(c.body || '').includes('\\nBranch: '+start.m[2]+'\\n') && unedited(c) && time(c) >= time(start.c));\n  const repo = (ctx.owner+'/'+ctx.repo).toLowerCase();\n  const linked = [...String(pr.body || '').matchAll(/\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\\s+#([0-9]+)\\b/gi)].some(m => Number(m[1]) === issue.number);\n  verified = !!approval && !withdrawn && !!record && linked &&\n    issue.user?.type === 'User' && ['OWNER','MEMBER','COLLABORATOR'].includes(issue.author_association) &&\n    String(issue.body || '').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.') &&\n    String(pr.base?.repo?.full_name || '').toLowerCase() === repo &&\n    String(pr.head?.repo?.full_name || '').toLowerCase() === repo &&\n    pr.base?.ref === ($('Inputs').first().json.base_branch || 'main') &&\n    pr.head?.ref === start.m[2] && pr.head.ref !== pr.base.ref &&\n    Date.parse(pr.created_at) >= time(record) &&\n    (!pr.merged_at || Date.parse(pr.merged_at) >= Date.parse(pr.created_at));\n}\nreturn {json: {...ctx, task_verified: verified}};"
+      },
+      "id": "tr-verify-task",
+      "name": "Verify task and branch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/pulls/'+$('Verify task and branch').item.json.pr.number+'/reviews?per_page=100'}}",
         "options": {
           "timeout": 20000,
           "response": {
@@ -190,21 +274,59 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1520,
+        2180,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues/'+$('Verify task and branch').item.json.pr.number+'/timeline?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "tr-merge-events",
+      "name": "Read PR timeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
         360
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const contexts=$('Bind PR and Issue').all().map(x=>x.json),responses=$input.all(),groups=new Map(); for(let k=0;k<responses.length;k++){const ix=responses[k].pairedItem?.item??k,ctx=contexts[ix];if(!ctx)continue;const pr=ctx.pr,issue=ctx.issue,reviews=Array.isArray(responses[k].json.body)?responses[k].json.body:[],po=ctx.product_owner_id;const poReviews=reviews.filter(r=>String(r.user?.id)===po&&r.commit_id===pr.head.sha&&['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state)&&r.submitted_at).sort((a,b)=>Date.parse(a.submitted_at)-Date.parse(b.submitted_at));const latest=poReviews[poReviews.length-1];const approved=!!latest&&latest.state==='APPROVED'&&(!pr.merged_at||Date.parse(latest.submitted_at)<Date.parse(pr.merged_at));let state='factory:building';if(pr.merged_at){state=String(pr.merged_by?.id)===po&&approved?'factory:done':'factory:stuck';}else if(pr.state==='closed'){state='factory:waiting-for-you';}else if(pr.draft||latest?.state==='CHANGES_REQUESTED'){state='factory:building';}else{state='factory:your-qa';}const key=String(issue.id);if(!groups.has(key))groups.set(key,{issue,rows:[]});groups.get(key).rows.push({state,pr});} const out=[];for(const g of groups.values()){const states=g.rows.map(x=>x.state);let target;if(states.includes('factory:stuck'))target='factory:stuck';else if(states.includes('factory:your-qa'))target='factory:your-qa';else if(states.includes('factory:building'))target='factory:building';else if(states.includes('factory:done')&&states.filter(x=>x==='factory:done').length===g.rows.filter(x=>x.pr.merged_at).length)target='factory:done';else target='factory:waiting-for-you';const names=(g.issue.labels||[]).map(x=>x.name),life=names.filter(x=>x.startsWith('factory:'));if(life.length!==1||!['factory:building','factory:your-qa','factory:waiting-for-you','factory:stuck','factory:done'].includes(life[0])||life[0]==='factory:done')continue;if(life[0]===target)continue;const labels=[...new Set([...names.filter(x=>!x.startsWith('factory:')),target])];out.push({json:{owner:$('Inputs').first().json.owner,repo:$('Inputs').first().json.repo,number:g.issue.number,labels,target,current:life[0]}});}return out;"
+        "jsCode": "const contexts = $('Verify task and branch').all().map(x => x.json);\nconst responses = $('Read PR reviews').all(), timelines = $input.all(), groups = new Map();\nfor (let k = 0; k < responses.length; k++) {\n  const ix = responses[k].pairedItem?.item ?? k, ctx = contexts[ix];\n  if (!ctx) continue;\n  const pr = ctx.pr, issue = ctx.issue, po = String(ctx.product_owner_id);\n  const reviews = Array.isArray(responses[k].json.body) ? responses[k].json.body : [];\n  const poReviews = reviews.filter(r => String(r.user?.id) === po && r.commit_id === pr.head.sha && ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(r.state) && r.submitted_at).sort((a,b) => Date.parse(a.submitted_at)-Date.parse(b.submitted_at));\n  const latest = poReviews[poReviews.length-1];\n  let state;\n  if (pr.merged_at) {\n    const response = timelines[k]?.json;\n    if (!response || String(response.headers?.link || '').includes('rel=\"next\"')) throw new Error('PR timeline unavailable or incomplete; no lifecycle update is safe.');\n    const events = Array.isArray(response.body) ? response.body : [];\n    const mergeEvent = events.find(e => e.event === 'merged' && e.commit_id === pr.merge_commit_sha && String(e.actor?.id) === po && e.actor?.type === 'User' && !e.performed_via_github_app);\n    const automation = events.filter(e => ['auto_merge_enabled','auto_merge_disabled'].includes(e.event) && Date.parse(e.created_at) <= Date.parse(pr.merged_at)).sort((a,b) => Date.parse(a.created_at)-Date.parse(b.created_at));\n    const autoEnabled = automation[automation.length-1]?.event === 'auto_merge_enabled';\n    const humanMerge = !!mergeEvent && !autoEnabled && pr.merged === true && pr.state === 'closed' && Number.isFinite(Date.parse(pr.merged_at)) && String(pr.merged_by?.id) === po && pr.merged_by?.type === 'User' && pr.auto_merge === null && !pr.performed_via_github_app;\n    state = humanMerge && ctx.task_verified ? 'factory:done' : 'factory:stuck';\n  } else if (pr.state === 'closed') state = 'factory:waiting-for-you';\n  else if (pr.draft || latest?.state === 'CHANGES_REQUESTED') state = 'factory:building';\n  else state = 'factory:your-qa';\n  if (!ctx.task_verified) state = 'factory:stuck';\n  const key = String(issue.id);\n  if (!groups.has(key)) groups.set(key, {issue,rows:[]});\n  groups.get(key).rows.push({state,pr});\n}\nconst out = [];\nfor (const g of groups.values()) {\n  const states = g.rows.map(x => x.state);\n  let target;\n  if (states.includes('factory:stuck')) target = 'factory:stuck';\n  else if (states.includes('factory:your-qa')) target = 'factory:your-qa';\n  else if (states.includes('factory:building')) target = 'factory:building';\n  else if (states.includes('factory:done') && states.filter(x => x === 'factory:done').length === g.rows.filter(x => x.pr.merged_at).length) target = 'factory:done';\n  else target = 'factory:waiting-for-you';\n  const names = (g.issue.labels || []).map(x => x.name), life = names.filter(x => x.startsWith('factory:'));\n  if (life.length !== 1 || !['factory:building','factory:your-qa','factory:waiting-for-you','factory:stuck','factory:done'].includes(life[0]) || life[0] === 'factory:done' || life[0] === target) continue;\n  if (life[0] === 'factory:stuck' && (target !== 'factory:done' || g.rows.some(row => row.state !== 'factory:done'))) continue;\n  const labels = [...new Set([...names.filter(x => !x.startsWith('factory:')),target])];\n  out.push({json:{owner:$('Inputs').first().json.owner,repo:$('Inputs').first().json.repo,number:g.issue.number,labels,target,current:life[0]}});\n}\nreturn out;"
       },
       "id": "tr-decide",
       "name": "Derive Issue lifecycle",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1740,
+        2620,
         360
       ]
     },
@@ -246,7 +368,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1960,
+        2840,
         360
       ]
     }
@@ -278,7 +400,7 @@
       "main": [
         [
           {
-            "node": "Select linked PRs",
+            "node": "Read PR details",
             "type": "main",
             "index": 0
           }
@@ -311,7 +433,7 @@
       "main": [
         [
           {
-            "node": "Read PR reviews",
+            "node": "Read Issue comments",
             "type": "main",
             "index": 0
           }
@@ -322,7 +444,7 @@
       "main": [
         [
           {
-            "node": "Derive Issue lifecycle",
+            "node": "Read PR timeline",
             "type": "main",
             "index": 0
           }
@@ -334,6 +456,50 @@
         [
           {
             "node": "Update changed lifecycle label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PR details": {
+      "main": [
+        [
+          {
+            "node": "Select linked PRs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Issue comments": {
+      "main": [
+        [
+          {
+            "node": "Verify task and branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify task and branch": {
+      "main": [
+        [
+          {
+            "node": "Read PR reviews",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PR timeline": {
+      "main": [
+        [
+          {
+            "node": "Derive Issue lifecycle",
             "type": "main",
             "index": 0
           }
