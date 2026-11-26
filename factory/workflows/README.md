@@ -4,6 +4,8 @@ These are the three reviewed workflow exports. They are inactive, contain no cre
 
 The workflow JSON intentionally leaves GitHub credentials unbound. Do not paste tokens into node parameters. The existing `factory-t004-test-github` credential is restricted to the test repository; it cannot be used to test the production repository. Keep the Product Owner account ID in the `Inputs` node and verify it before activation.
 
+Each workflow has an `excluded_issue_numbers` input: a comma-separated list of positive Issue numbers, empty by default. For the main repository, configure `19,3,16` in all three workflows before activation. Excluded Issues are never selected for refinement, approval/start handling, or linked-PR updates. An excluded task already in Building or Your QA still blocks another build, preserving the one-task limit. Invalid exclusion settings fail closed.
+
 ## How the factory runs
 
 1. A human creates an Issue from `.github/ISSUE_TEMPLATE/basic-a-task.yml` and applies `factory:ideas`. `Refine Task` discovers it on its five-minute poll; no `factory refine` command is needed. It claims the Issue by moving it to `factory:refining`, sends bounded Issue text to local Ollama, validates the structured response, posts a draft comment, then sets `factory:waiting-for-you` or `factory:ready-for-approval`.

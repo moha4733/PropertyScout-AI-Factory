@@ -43,6 +43,12 @@
               "name": "product_owner_id",
               "value": "201289042",
               "type": "string"
+            },
+            {
+              "id": "excluded",
+              "name": "excluded_issue_numbers",
+              "value": "",
+              "type": "string"
             }
           ]
         },
@@ -125,7 +131,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); const repo=(c.owner+'/'+c.repo).toLowerCase(); const re=/\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\\s+#([0-9]+)\\b/gi; const out=[]; for(const pr of all){if(String(pr.base?.repo?.full_name||'').toLowerCase()!==repo)continue;const body=String(pr.body||'');const ids=[...body.matchAll(re)].map(m=>Number(m[1]));for(const number of [...new Set(ids)])out.push({json:{pr,issue_number:number,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}});} return out;"
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]); const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);})); const repo=(c.owner+'/'+c.repo).toLowerCase(); const re=/\\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\\s+#([0-9]+)\\b/gi; const out=[]; for(const pr of all){if(String(pr.base?.repo?.full_name||'').toLowerCase()!==repo)continue;const body=String(pr.body||'');const ids=[...body.matchAll(re)].map(m=>Number(m[1]));for(const number of [...new Set(ids)])if(!excluded.has(number))out.push({json:{pr,issue_number:number,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}});} return out;"
       },
       "id": "tr-filter",
       "name": "Select linked PRs",

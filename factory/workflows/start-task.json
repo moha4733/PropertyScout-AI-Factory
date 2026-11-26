@@ -43,6 +43,12 @@
               "name": "product_owner_id",
               "value": "201289042",
               "type": "string"
+            },
+            {
+              "id": "excluded",
+              "name": "excluded_issue_numbers",
+              "value": "",
+              "type": "string"
             }
           ]
         },
@@ -93,7 +99,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']); const eligible=all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>['factory:ready-for-approval','factory:approved','factory:building','factory:your-qa'].includes(x.name))); const active=eligible.filter(i=>(i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))); if(active.length>1)throw new Error('More than one Issue is active; stop and resolve the active task before proceeding.'); const approved=eligible.filter(i=>(i.labels||[]).some(x=>x.name==='factory:approved')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const ready=eligible.filter(i=>(i.labels||[]).some(x=>x.name==='factory:ready-for-approval')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const chosen=active.length?active:approved.length?[approved[0]]:ready.length?[ready[0]]:[]; return chosen.map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}}));"
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']); const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);})); const eligible=all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>['factory:ready-for-approval','factory:approved','factory:building','factory:your-qa'].includes(x.name))); const active=eligible.filter(i=>(i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))); if(active.length>1)throw new Error('More than one Issue is active; stop and resolve the active task before proceeding.'); const approved=eligible.filter(i=>!excluded.has(Number(i.number))&&(i.labels||[]).some(x=>x.name==='factory:approved')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const ready=eligible.filter(i=>!excluded.has(Number(i.number))&&(i.labels||[]).some(x=>x.name==='factory:ready-for-approval')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const chosen=active.length?active.filter(i=>!excluded.has(Number(i.number))):approved.length?[approved[0]]:ready.length?[ready[0]]:[]; return chosen.map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}}));"
       },
       "id": "st-candidates",
       "name": "Select candidates",
