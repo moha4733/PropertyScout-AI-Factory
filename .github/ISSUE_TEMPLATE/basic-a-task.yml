@@ -47,7 +47,7 @@ body:
     id: human-feedback
     attributes:
       label: Human feedback for a later refinement
-      description: Leave blank on first submission. To request another refinement, update this section and set the lifecycle label to factory:ideas.
+      description: Leave blank on first submission. Once the feedback-enabled Refine Task is deployed, request a revision in Waiting for you or Ready for approval with a new Product Owner comment beginning with "factory feedback" followed by the feedback text. Alternatively, update this section and set the lifecycle label to factory:ideas.
     validations:
       required: false
   - type: checkboxes
