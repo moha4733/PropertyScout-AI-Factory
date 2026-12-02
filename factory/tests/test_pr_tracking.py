@@ -120,6 +120,28 @@ for(const change of cases) {
 }
 ''')
 
+    def test_same_second_withdrawals_and_automatic_records_use_comment_id_order(self):
+        self.run_scenario(r'''
+const same = (id, body) => ({...comment(id, body, 0), created_at:'2026-01-01T00:00:00Z', updated_at:'2026-01-01T00:00:00Z'});
+const withdraw = (id, sid = 100) => cs => cs.push(same(id, 'factory withdraw ' + sid));
+const manual = () => comments.map(c => ({...c, created_at:'2026-01-01T00:00:00Z', updated_at:'2026-01-01T00:00:00Z'}));
+// Withdrawal in the same second: a higher comment ID is later (blocks Done); a lower ID is earlier (ignored).
+let cs = manual(); withdraw(150)(cs); assert.equal(evaluate(ctx, cs).verified, false);
+cs = manual(); withdraw(50)(cs); assert.equal(evaluate(ctx, cs).verified, true);
+// Automatic records, all within one second, ordered by ID: spec, approval, handoff, intent, start.
+const auto = (ids) => [same(ids.spec,'<!-- basic-a:spec -->\nExact spec'), same(ids.approval,'factory approve '+ids.spec),
+ same(ids.handoff,'<!-- basic-a:handoff:'+ids.spec+' -->\nExact spec'),
+ same(ids.intent,'<!-- basic-a:run-intent:'+ids.spec+':issue-1-'+ids.approval+' -->\nRun'),
+ same(ids.start,'<!-- basic-a:start:'+ids.spec+':issue-1-'+ids.approval+' -->\nBranch: factory/issue-1-'+ids.approval+'\nExecution: automatic runner\n')];
+const autoCtx = clone(ctx); autoCtx.pr.head.ref = 'factory/issue-1-201';
+const good = {spec:200, approval:201, handoff:202, intent:203, start:204};
+assert.equal(evaluate(autoCtx, auto(good)).verified, true);
+for (const bad of [{...good, intent:205}, {...good, start:199}, {...good, handoff:200.5, start:200.6, intent:200.4}])
+  assert.equal(evaluate(autoCtx, auto(bad)).verified, false, JSON.stringify(bad));
+const cw = auto(good); withdraw(300, 200)(cw); assert.equal(evaluate(autoCtx, cw).verified, false);
+const early = auto(good); withdraw(150, 200)(early); assert.equal(evaluate(autoCtx, early).verified, true);
+''')
+
     def test_open_draft_changes_requested_and_closed_unmerged_behavior(self):
         self.run_scenario(r'''
 const c=clone(ctx);c.pr.merged=false;c.pr.merged_at=null;c.pr.state='open';

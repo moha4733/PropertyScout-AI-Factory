@@ -2,7 +2,7 @@
 
 Not collected by `unittest discover` (no test_ prefix). Run from the repository root:
     python3 -m unittest factory.tests.real_n8n_start_task -v
-Each poll starts a throwaway container from the recorded n8nio/n8n image with an empty user folder
+Each poll starts a throwaway container from the pinned n8nio/n8n:2.45.7 image with an empty user folder
 (no production database, workflows or credentials), imports a test-only Header Auth credential and a
 rewritten copy of the exported workflow, and runs `n8n execute`. GitHub and the runner are local
 loopback-bound fixtures reached through host.docker.internal. No AI tokens or real GitHub writes.
@@ -17,7 +17,7 @@ import unittest
 
 from factory.tests import test_runner_integration as base
 
-IMAGE = 'n8nio/n8n:latest'
+IMAGE = 'n8nio/n8n:2.45.7'  # verified version; never use latest
 CREDENTIAL_ID = 'testHdrAuth01'
 
 
