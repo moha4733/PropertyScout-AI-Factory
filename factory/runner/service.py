@@ -389,7 +389,23 @@ class Runner:
         delivery = job['delivery']
         return {'run_id': job['run_id'], 'branch': job['branch'], 'base_commit': job['base_commit'],
                 'commit': delivery['commit'], 'files_changed': delivery['files_changed'],
-                'delivered': delivery['state'] == 'pushed', 'tests': None}
+                'changes': delivery['changes'], 'delivered': delivery['state'] == 'pushed', 'tests': None}
+
+    def _changes(self, work, base, commit):
+        """Summary derived only from Git: per-file status and line counts between the base and the commit."""
+        status = {}
+        for line in self._git(work, 'diff', '--name-status', '--no-renames', base, commit).splitlines():
+            code, _, path = line.partition('\t')
+            status[path] = code[:1]
+        files = []
+        for line in self._git(work, 'diff', '--numstat', '--no-renames', base, commit).splitlines():
+            added, deleted, path = line.split('\t', 2)
+            files.append({'path': path[:300], 'status': status.get(path, 'M'),
+                          'additions': None if added == '-' else int(added),
+                          'deletions': None if deleted == '-' else int(deleted)})
+        return {'files': files[:50], 'file_count': len(files), 'truncated': len(files) > 50,
+                'additions': sum(f['additions'] or 0 for f in files),
+                'deletions': sum(f['deletions'] or 0 for f in files)}
 
     def deliver(self, run_id):
         """Commit and push only the verified feature branch of a succeeded run; idempotent and serialized."""
@@ -417,19 +433,32 @@ class Runner:
                         or self._git(self.config.repo_path, 'symbolic-ref', 'HEAD') != 'refs/heads/main'):
                     raise RequestError(409, 'branch_violation', 'Branch isolation check failed; delivery refused')
                 safe = ['-c', 'core.hooksPath=' + os.devnull, '-c', 'commit.gpgsign=false']
-                if self._git(work, 'status', '--porcelain'):
-                    self._git(work, *safe, 'add', '-A')
-                    self._git(work, *safe, '-c', 'user.name=Factory Runner',
-                              '-c', 'user.email=factory-runner@users.noreply.github.com',
-                              'commit', '--no-verify', '-m', 'Automated implementation for run ' + run_id)
-                commit = self._git(work, 'rev-parse', 'HEAD')
-                if commit == base:
-                    raise RequestError(409, 'no_changes', 'The execution produced no changes to deliver')
-                self._git(work, 'merge-base', '--is-ancestor', base, commit)
-                files = len([x for x in self._git(work, 'diff', '--name-only', base, commit).splitlines() if x])
-                job['delivery'] = {'state': 'committed', 'commit': commit, 'files_changed': files}
-                with self._mutex:
-                    self._save(job)
+                identity = 'factory-runner@users.noreply.github.com'
+                recorded = job.get('delivery', {}).get('commit')
+                dirty = bool(self._git(work, 'status', '--porcelain'))
+                head = self._git(work, 'rev-parse', 'HEAD')
+                if recorded:
+                    # Retry: deliver exactly the recorded commit; anything else in the worktree is unexpected.
+                    if head != recorded or dirty:
+                        raise RequestError(409, 'delivery_conflict', 'The worktree changed after the delivery commit was recorded')
+                    commit = recorded
+                else:
+                    if head != base and (dirty or self._git(work, 'log', '-1', '--format=%ae') != identity
+                                         or self._git(work, 'rev-list', '--count', base + '..HEAD') != '1'):
+                        raise RequestError(409, 'delivery_conflict', 'Unexpected commits or changes in the task worktree')
+                    if dirty:
+                        self._git(work, *safe, 'add', '-A')
+                        self._git(work, *safe, '-c', 'user.name=Factory Runner', '-c', 'user.email=' + identity,
+                                  'commit', '--no-verify', '-m', 'Automated implementation for run ' + run_id)
+                    commit = self._git(work, 'rev-parse', 'HEAD')
+                    if commit == base:
+                        raise RequestError(409, 'no_changes', 'The execution produced no changes to deliver')
+                    self._git(work, 'merge-base', '--is-ancestor', base, commit)
+                    changes = self._changes(work, base, commit)
+                    job['delivery'] = {'state': 'committed', 'commit': commit,
+                                       'files_changed': changes['file_count'], 'changes': changes}
+                    with self._mutex:
+                        self._save(job)
                 remote = self.config.delivery_remote or 'https://github.com/' + self.config.repository + '.git'
                 env = dict(self.base_env)
                 if remote.startswith('https://'):

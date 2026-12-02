@@ -112,10 +112,13 @@ class CollectResultsTests(CollectBase):
         self.assertTrue(self.collect()['ok'])
         pr = self.assert_delivered_once()
         self.assertTrue(pr['body'].startswith('Closes #24\n'))
-        self.assertIn('Fixture completed', pr['body'])
-        self.assertIn('not independently verified', pr['body'])
+        # The summary is derived from Git by the runner; no agent-written text is published.
+        self.assertIn('Derived by the runner from Git', pr['body'])
+        self.assertIn('- Files changed: 1 (+1 / -0 lines)', pr['body'])
+        self.assertIn('  - `added` `runner-fixture.txt` (+1 / -0)', pr['body'])
+        self.assertNotIn('Fixture completed', pr['body'])
+        self.assertNotIn('Reported by the Codex agent', pr['body'])
         self.assertIn('No test results were recorded by the runner', pr['body'])
-        self.assertIn('Files changed: 1', pr['body'])
         self.assertEqual(self.github.lifecycle, ['factory:building'])  # Your QA comes from Track Pull Requests
         self.assertEqual(len(self.github.bodies('<!-- basic-a:collect-delivered:')), 1)
         self.assertEqual(self.git('rev-parse', 'main'), self.base)
@@ -247,7 +250,9 @@ console.log(JSON.stringify([verified.task_verified, result.map(x => x.json.targe
         self.assertEqual((self.github.lifecycle, self.github.pulls, self.launched()), (['factory:building'], [], 1))
         comments = self.github.bodies('<!-- basic-a:collect-waiting:')
         self.assertEqual(len(comments), 1)
-        self.assertIn('Which region?', comments[0])
+        self.assertNotIn('Which region?', comments[0])           # the agent's question is not published
+        self.assertNotIn('Region', comments[0])
+        self.assertIn('question is not published', comments[0])
         self.assertNotIn(base.TOKEN, comments[0])
         self.assertEqual(len(self.proxy.requests), 1)                       # never restarted or resubmitted
         self.assertEqual([c for c in self.proxy.calls if c[0] == 'POST' and c[1] != '/tasks' and 'delivery' in c[1]], [])

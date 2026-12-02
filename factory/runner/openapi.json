@@ -479,7 +479,7 @@
             }
           },
           "409": {
-            "description": "not_deliverable, no_changes or branch_violation",
+            "description": "not_deliverable, no_changes, branch_violation or delivery_conflict (unexpected worktree change after the commit was recorded)",
             "content": {
               "application/json": {
                 "schema": {
@@ -712,7 +712,8 @@
           "commit",
           "files_changed",
           "delivered",
-          "tests"
+          "tests",
+          "changes"
         ],
         "properties": {
           "run_id": {
@@ -739,6 +740,70 @@
               "null"
             ],
             "description": "Always null: the runner does not execute or record tests."
+          },
+          "changes": {
+            "type": "object",
+            "description": "Summary derived only from Git (base..commit); never from agent text.",
+            "required": [
+              "files",
+              "file_count",
+              "truncated",
+              "additions",
+              "deletions"
+            ],
+            "properties": {
+              "files": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "status",
+                    "additions",
+                    "deletions"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "A",
+                        "M",
+                        "D",
+                        "T"
+                      ]
+                    },
+                    "additions": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "deletions": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "file_count": {
+                "type": "integer"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "additions": {
+                "type": "integer"
+              },
+              "deletions": {
+                "type": "integer"
+              }
+            }
           }
         }
       }

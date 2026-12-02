@@ -119,6 +119,9 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(status, 200, first)
         self.assertEqual((first['branch'], first['delivered'], first['tests']), ('factory/run-1', True, None))
         self.assertEqual(first['files_changed'], 1)
+        self.assertEqual(first['changes'], {'files': [{'path': 'runner-fixture.txt', 'status': 'A', 'additions': 1,
+                                                       'deletions': 0}], 'file_count': 1, 'truncated': False,
+                                            'additions': 1, 'deletions': 0})
         refs = self.remote_refs()
         self.assertEqual(set(refs), {'refs/heads/main', 'refs/heads/factory/run-1'})
         self.assertEqual(refs['refs/heads/main'], self.base)
@@ -158,6 +161,60 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((status, body['commit']), (200, committed))
         self.assertEqual(self.remote_refs()['refs/heads/factory/run-1'], committed)
         self.assertEqual(self.git('rev-list', '--count', f'{self.base}..factory/run-1'), '1')
+
+    def break_remote_and_deliver(self):
+        self.stop()
+        self.config = replace(self.config, delivery_remote=str(self.root / 'missing.git'))
+        self.start()
+        status, body = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, body['error']['code']), (502, 'delivery_failed'))
+        return self.git('rev-parse', 'factory/run-1')
+
+    def restore_remote(self):
+        self.stop()
+        self.config = replace(self.config, delivery_remote=str(self.remote))
+        self.start()
+
+    def test_retry_delivers_the_recorded_commit_and_rejects_unexpected_worktree_changes(self):
+        self.run_task()
+        committed = self.break_remote_and_deliver()
+        work = self.config.work_root / 'run-1'
+        self.restore_remote()
+        (work / 'late-change.txt').write_text('written after the commit was recorded\n')   # untracked change
+        status, body = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, body['error']['code']), (409, 'delivery_conflict'))
+        (work / 'runner-fixture.txt').write_text('modified tracked file\n')
+        (work / 'late-change.txt').unlink()
+        self.assertEqual(self.call('POST', '/tasks/run-1/delivery')[1]['error']['code'], 'delivery_conflict')
+        self.git('checkout', '--', 'runner-fixture.txt', cwd=work)
+        self.git('-c', 'user.name=x', '-c', 'user.email=x@example.invalid', 'commit', '--allow-empty', '-m', 'extra', cwd=work)
+        self.assertEqual(self.call('POST', '/tasks/run-1/delivery')[1]['error']['code'], 'delivery_conflict')  # HEAD moved
+        self.assertEqual(set(self.remote_refs()), {'refs/heads/main'})                                         # nothing pushed
+        self.git('reset', '--hard', committed, cwd=work)
+        status, body = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, body['commit']), (200, committed))
+        self.assertEqual(self.remote_refs()['refs/heads/factory/run-1'], committed)
+        self.assertEqual(self.git('rev-list', '--count', f'{self.base}..factory/run-1'), '1')
+
+    def test_crash_between_commit_and_record_reuses_only_the_runner_commit(self):
+        self.run_task()
+        work = self.config.work_root / 'run-1'
+        env = ['-c', 'user.name=Factory Runner', '-c', 'user.email=factory-runner@users.noreply.github.com']
+        self.git('add', '-A', cwd=work)
+        self.git(*env, 'commit', '-m', 'Automated implementation for run run-1', cwd=work)  # commit made, record lost
+        committed = self.git('rev-parse', 'HEAD', cwd=work)
+        status, body = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, body['commit']), (200, committed))
+        self.assertEqual(body['changes']['file_count'], 1)
+
+    def test_foreign_commits_in_the_worktree_are_refused(self):
+        self.run_task()
+        work = self.config.work_root / 'run-1'
+        self.git('add', '-A', cwd=work)
+        self.git('-c', 'user.name=Agent', '-c', 'user.email=agent@example.invalid', 'commit', '-m', 'agent commit', cwd=work)
+        status, body = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, body['error']['code']), (409, 'delivery_conflict'))
+        self.assertEqual(set(self.remote_refs()), {'refs/heads/main'})
 
     def test_only_succeeded_runs_with_changes_are_deliverable(self):
         self.assertEqual(self.call('POST', '/tasks/unknown/delivery')[0], 404)
