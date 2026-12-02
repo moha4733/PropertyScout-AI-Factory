@@ -12,6 +12,7 @@ Supply these dedicated secrets through the operator's secret store/service envir
 
 - `FACTORY_RUNNER_TOKEN`: at least 32 characters, shared with the local HTTP caller.
 - `FACTORY_GITHUB_TOKEN`: repository-scoped read-only Metadata and Issues access; used only by the runner's GitHub verification client.
+- `FACTORY_DELIVERY_TOKEN` (optional; enables delivery): a dedicated credential with **Contents: write only**, used solely by `POST /tasks/{run_id}/delivery` to push one task branch. It is never placed in the Codex environment, prompt, results or logs and must differ from the other credentials. `FACTORY_DELIVERY_REMOTE` (optional) overrides the default `https://github.com/<repository>.git` with an absolute local path (tests only).
 - `FACTORY_CODEX_API_KEY`: task-scoped Codex API credential. It is passed to the Codex client as `CODEX_API_KEY`; it is excluded from agent shell commands by an explicit `shell_environment_policy.inherit="none"` policy.
 
 The runner creates a temporary empty `HOME`/`CODEX_HOME` per execution, ignores user Codex configuration, requests the `workspace-write` sandbox with approval policy `never`, and uses ephemeral sessions. It never copies existing host authentication. The OS account and Codex sandbox are the execution boundaries; this implementation does not introduce Docker isolation or claim to sandbox hostile executables independently of them.
@@ -64,6 +65,15 @@ Every accepted run uses `factory/<run_id>` from the configured source clone's cu
 The execution deadline is **1,800 seconds** by default. A shorter trusted configuration is used by tests; callers cannot override it or extend it beyond 1,800. Cleanup sends TERM then KILL to the Codex process group and discovered descendant processes, including separately-sessioned children. Cleanup failure keeps a recovery gate closed. A normal timeout that successfully cleans up releases the active-task lock. Raw stdout/stderr are discarded; only bounded, validated, sanitized final JSON is retained. The model's structured `needs_input` result produces `waiting_for_human`; no question is answered or retried automatically.
 
 A repository-wide advisory service lock prevents two runner instances from using the same source, even with different state directories. SQLite records preserve idempotency. SIGTERM/SIGINT shuts down the HTTP server and interrupts/cleans up the active task. An abrupt crash leaves a durable active marker. On restart, active records become `interrupted`, historical GET endpoints remain available, and new submissions receive 503 until the operator verifies no former task/child processes remain and resolves the source/worktree state. With the service stopped and that inspection complete, the operator may truncate `.git/factory-runner-service.lock` (do not delete a live lock file), then restart. No task is automatically resumed; use a new run ID for any authorized retry.
+
+### Branch delivery (`POST /tasks/{run_id}/delivery`)
+Authenticated, bodyless and idempotent. Only a `succeeded` run with a verified isolated branch can be delivered; the runner re-checks that the worktree is on `factory/<run_id>`, `main` still equals the recorded base commit and the source checkout is on `main`, commits the Codex changes with a fixed identity (hooks and signing disabled), and pushes exactly `<commit>:refs/heads/factory/<run_id>` (never forced, never `main`) with the delivery credential. Repeated, concurrent or retried calls return the same commit; an interrupted push resumes from the retained local commit (`502 delivery_failed`, retry with the same run ID). `409 no_changes`, `not_deliverable` and `branch_violation` are terminal; `503 delivery_disabled` without a token. The runner has no merge operation. The response reports `tests: null` because the runner does not execute or record tests.
+
+### Required repository-side enforcement
+Application code cannot make a GitHub token incapable of merging a pull request (fine-grained "Pull requests: write" permits both creation and merge). Enforce these on the repository (read-only check performed for this change: see the PR description):
+- A ruleset on `main` that blocks direct pushes and requires a pull request with at least one approving review from someone other than the PR author (or a code owner), so neither the delivery token nor the n8n credential can land changes on `main`.
+- The delivery token: fine-grained, single repository, **Contents: write** and Metadata read only.
+- The n8n GitHub credential: Issues and Pull requests write, no Contents write, no Administration; it must not be able to bypass the ruleset.
 
 ## Verification
 

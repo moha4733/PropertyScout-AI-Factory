@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
 from factory.runner.service import Config, HTTPServer, Runner
@@ -33,7 +34,9 @@ GITHUB, CODEX = 'integration-github-secret', 'integration-codex-secret'
 class GitHub:
     """Stateful GitHub: serves Start Task polling/writes and the runner's independent verification."""
 
-    def __init__(self):
+    def __init__(self, remote=None):
+        self.remote, self.pulls, self.forbidden = remote, [], []
+        self.pr_lock, self.lose_pr_response = threading.Lock(), False
         data = evidence()
         self.repo, self.comments = data['repo'], data['comments']
         self.issue = {**data['issue'], 'id': 24000, 'html_url': 'https://fixture.invalid/24',
@@ -59,6 +62,11 @@ class GitHub:
 
             def do_GET(self):
                 path = self.path.split('?')[0]
+                if 'merge' in path:
+                    gh.forbidden.append(('GET', path))
+                if path == '/repos/fixture/factory/pulls':
+                    head = parse_qs(urlsplit(self.path).query).get('head', [''])[0]
+                    return self.reply(200, [x for x in gh.pulls if head in ('', 'fixture:' + x['head']['ref'])])
                 if path == '/repos/fixture/factory':
                     return self.reply(200, gh.repo)
                 if path == '/repos/fixture/factory/issues':
@@ -73,13 +81,44 @@ class GitHub:
                 return json.loads(self.rfile.read(int(self.headers['Content-Length'])))
 
             def do_POST(self):
+                if 'merge' in self.path:
+                    gh.forbidden.append(('POST', self.path))
+                if self.path == '/repos/fixture/factory/pulls':
+                    return self.create_pull()
                 if self.path == '/repos/fixture/factory/issues/24/comments':
                     created = gh.add(self.body()['body'])
                     gh.events.append(('comment', created['body'].split('\n')[0]))
                     return self.reply(201, created)
                 self.reply(404, {})
 
+            def create_pull(self):
+                data = self.body()
+                with gh.pr_lock:
+                    sha = subprocess.run(['git', '-C', str(gh.remote), 'rev-parse', '--verify', 'refs/heads/' + data['head']],
+                                         capture_output=True, text=True).stdout.strip()
+                    if not sha or data['base'] != 'main':
+                        return self.reply(422, {'message': 'Validation Failed'})
+                    if any(x['head']['ref'] == data['head'] and x['base']['ref'] == data['base'] and x['state'] == 'open'
+                           for x in gh.pulls):
+                        return self.reply(422, {'message': 'Validation Failed',
+                                                'errors': [{'message': 'A pull request already exists'}]})
+                    gh.pulls.append({'number': 30 + len(gh.pulls), 'state': 'open', 'title': data['title'],
+                                     'body': data['body'], 'draft': data.get('draft', False), 'user': {'id': 42, 'type': 'User'},
+                                     'html_url': 'https://fixture.invalid/pull/%d' % (30 + len(gh.pulls)),
+                                     'created_at': '2027-01-01T00:00:00Z', 'merged_at': None, 'merged': False,
+                                     'head': {'ref': data['head'], 'sha': sha, 'repo': {'full_name': 'fixture/factory'}},
+                                     'base': {'ref': data['base'], 'repo': {'full_name': 'fixture/factory'}}})
+                    gh.events.append(('pull', data['head']))
+                    created = gh.pulls[-1]
+                if gh.lose_pr_response:
+                    gh.lose_pr_response = False
+                    self.connection.close()
+                    return
+                self.reply(201, created)
+
             def do_PUT(self):
+                if 'merge' in self.path:
+                    gh.forbidden.append(('PUT', self.path))
                 if self.path == '/repos/fixture/factory/issues/24/labels':
                     gh.issue['labels'] = [{'name': n} for n in self.body()['labels']]
                     gh.events.append(('labels', [x['name'] for x in gh.issue['labels']]))
@@ -115,27 +154,39 @@ class RunnerProxy:
 
     def __init__(self, upstream, github):
         self.upstream, self.github = upstream, github
-        self.mode = None          # None | 'lose' | ('status', code) | 'withdraw'
-        self.requests = []
+        self.mode = None          # None | 'lose' | 'withdraw' | ('status', code) | ('body', code, json)
+        self.only = None          # restrict fault injection to paths containing this text
+        self.requests = []        # POST /tasks bodies
+        self.calls = []           # every (method, path) forwarded
         proxy = self
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *_):
                 pass
 
-            def do_POST(self):
-                raw = self.rfile.read(int(self.headers['Content-Length']))
-                proxy.requests.append(json.loads(raw))
-                github.events.append(('runner', 'POST /tasks'))
-                mode, proxy.mode = proxy.mode, (None if proxy.mode in ('lose', 'withdraw') else proxy.mode)
-                if isinstance(mode, tuple):
+            def forward(self):
+                raw = self.rfile.read(int(self.headers.get('Content-Length') or 0))
+                proxy.calls.append((self.command, self.path))
+                if self.command == 'POST' and self.path == '/tasks':
+                    proxy.requests.append(json.loads(raw))
+                    github.events.append(('runner', 'POST /tasks'))
+                elif self.command == 'POST':
+                    github.events.append(('runner', 'POST ' + self.path))
+                armed = proxy.mode is not None and (proxy.only is None or proxy.only in self.path)
+                mode = proxy.mode if armed else None
+                if mode in ('lose', 'withdraw'):
+                    proxy.mode = None
+                if isinstance(mode, tuple) and mode[0] == 'status':
                     return self.respond(mode[1], {'error': {'code': 'fixture', 'message': 'fixture'}})
+                if isinstance(mode, tuple) and mode[0] == 'body':
+                    return self.respond(mode[1], mode[2])
                 if mode == 'withdraw':  # Product Owner withdraws after n8n verified, before runner admission
                     github.add('factory withdraw 102')
-                request = Request(proxy.upstream + '/tasks', data=raw, method='POST',
-                                  headers={k: v for k, v in self.headers.items() if k.lower() != 'host'})
+                request = Request(proxy.upstream + self.path, data=raw if self.command == 'POST' and raw else
+                                  (b'' if self.command == 'POST' else None), method=self.command,
+                                  headers={k: v for k, v in self.headers.items() if k.lower() not in ('host', 'content-length')})
                 try:
-                    with urlopen(request, timeout=10) as response:
+                    with urlopen(request, timeout=60) as response:
                         code, body = response.status, response.read()
                 except HTTPError as error:
                     with error:
@@ -144,6 +195,8 @@ class RunnerProxy:
                     self.connection.close()
                     return
                 self.respond(code, json.loads(body))
+
+            do_GET = do_POST = forward
 
             def respond(self, code, value):
                 raw = json.dumps(value).encode()
@@ -163,7 +216,10 @@ class RunnerProxy:
         self.server.server_close()
 
 
-class StartTaskIntegrationTests(unittest.TestCase):
+class IntegrationBase(unittest.TestCase):
+    workflow = WORKFLOW
+    DELIVERY = 'integration-delivery-secret'
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='factory-start-integration-')
         self.root = Path(self.temp.name)
@@ -175,13 +231,18 @@ class StartTaskIntegrationTests(unittest.TestCase):
         (self.source / 'README.md').write_text('base\n')
         self.git('add', 'README.md')
         self.git('commit', '-m', 'base')
-        self.github = GitHub()
-        control = self.root / 'control.json'
+        self.remote = self.root / 'origin.git'
+        subprocess.run(['git', 'init', '--bare', '-b', 'main', str(self.remote)], check=True, capture_output=True)
+        self.git('push', str(self.remote), 'main:refs/heads/main')
+        self.base = self.git('rev-parse', 'main')
+        self.github = GitHub(self.remote)
+        self.control = control = self.root / 'control.json'
         control.write_text(json.dumps({'root': str(self.root), 'mode': 'success', 'delay': 0.4,
-                                       'secrets': [TOKEN, GITHUB, CODEX]}))
+                                       'secrets': [TOKEN, GITHUB, CODEX, self.DELIVERY]}))
         self.config = Config('fixture/factory', 42, self.source, self.root / 'state', self.root / 'worktrees',
                              TOKEN, GITHUB, CODEX, codex_command=(sys.executable, str(CODEX_FIXTURE), str(control)),
-                             github_api_url=self.github.url, kill_grace_seconds=0.05)
+                             github_api_url=self.github.url, kill_grace_seconds=0.05,
+                             delivery_token=self.DELIVERY, delivery_remote=str(self.remote))
         self.runner = Runner(self.config)
         self.server = HTTPServer(self.runner)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -208,10 +269,14 @@ class StartTaskIntegrationTests(unittest.TestCase):
         if auto is not None:
             settings['automatic_start_enabled'] = 'true' if auto else 'false'
         result = subprocess.run(['node', str(EXECUTOR)], text=True, capture_output=True, timeout=60, input=json.dumps({
-            'workflow': str(WORKFLOW), 'github_url': self.github.url, 'inputs': settings,
+            'workflow': str(self.workflow), 'github_url': self.github.url, 'inputs': settings,
             'credentials': {'runner_token': self.token}, 'abort_after': abort_after}))
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def set_mode(self, mode='success', delay=0.4):
+        self.control.write_text(json.dumps({'root': str(self.root), 'mode': mode, 'delay': delay,
+                                           'secrets': [TOKEN, GITHUB, CODEX, self.DELIVERY]}))
 
     def launches(self):
         path = self.root / 'launches.jsonl'
@@ -234,6 +299,8 @@ class StartTaskIntegrationTests(unittest.TestCase):
         self.assertLess(intent, submit, order)
         self.assertLess(submit, building, order)
 
+
+class StartTaskIntegrationTests(IntegrationBase):
     def test_disabled_by_default_and_manual_start_is_preserved(self):
         raw = WORKFLOW.read_text()
         inputs = {a['name']: a['value'] for n in json.loads(raw)['nodes'] if n['name'] == 'Inputs'

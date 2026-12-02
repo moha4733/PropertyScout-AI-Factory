@@ -19,11 +19,14 @@ record = {'args': args, 'branch': branch, 'main_checkout_rejected': checkout_mai
           'has_codex_key': bool(os.environ.get('CODEX_API_KEY')),
           'forbidden_environment': [k for k in os.environ if k in
                                     {'FACTORY_RUNNER_TOKEN', 'FACTORY_GITHUB_TOKEN', 'GH_TOKEN',
-                                     'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'DOCKER_HOST'}],
+                                     'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'DOCKER_HOST', 'FACTORY_DELIVERY_TOKEN'}],
+          'secret_in_environment': any(secret in value for value in os.environ.values()
+                                       for secret in control['secrets'] if secret != os.environ.get('CODEX_API_KEY')),
           'secret_in_prompt': any(secret in prompt for secret in control['secrets'])}
 with (root / 'launches.jsonl').open('a') as log:
     log.write(json.dumps(record) + '\n')
-(work / 'runner-fixture.txt').write_text('Feature branch fixture change\n')
+if control.get('mode') != 'nochange':
+    (work / 'runner-fixture.txt').write_text('Feature branch fixture change\n')
 mode = control.get('mode', 'success')
 if mode == 'hang':
     child = subprocess.Popen([sys.executable, '-c',
@@ -56,7 +59,9 @@ if mode == 'fail':
     sys.exit(7)
 if mode == 'branch':
     subprocess.run(['git', 'symbolic-ref', 'HEAD', 'refs/heads/main'], cwd=work, check=True)
-if mode == 'invalid':
+if mode == 'nochange':
+    result.write_text(json.dumps({'status': 'completed', 'summary': 'Nothing to change', 'question': ''}))
+elif mode == 'invalid':
     result.write_text('broken JSON')
 elif mode == 'large':
     result.write_text('x' * 70000)

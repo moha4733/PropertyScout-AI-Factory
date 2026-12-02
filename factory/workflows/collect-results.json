@@ -1,0 +1,941 @@
+{
+  "name": "Collect Results",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "cr-schedule",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o",
+              "name": "owner",
+              "value": "REPLACE_WITH_OWNER",
+              "type": "string"
+            },
+            {
+              "id": "r",
+              "name": "repo",
+              "value": "REPLACE_WITH_REPOSITORY",
+              "type": "string"
+            },
+            {
+              "id": "po",
+              "name": "product_owner_id",
+              "value": "201289042",
+              "type": "string"
+            },
+            {
+              "id": "excluded",
+              "name": "excluded_issue_numbers",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "runner",
+              "name": "runner_url",
+              "value": "http://host.docker.internal:8081",
+              "type": "string"
+            },
+            {
+              "id": "base",
+              "name": "base_branch",
+              "value": "main",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "cr-inputs",
+      "name": "Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Inputs').first().json.owner+'/'+$('Inputs').first().json.repo+'/issues?state=open&per_page=100&sort=created&direction=asc'}}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "cr-list",
+      "name": "Read open Issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']);const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);}));const runner=String(c.runner_url||'').replace(/\\/+$/,'');if(!/^https?:\\/\\/[^\\s\\/?#@]+$/.test(runner))throw new Error('Invalid runner URL');return all.filter(i=>!excluded.has(Number(i.number))&&!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>x.name==='factory:building')).map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id),runner_url:runner,base_branch:String(c.base_branch||'main')}}));"
+      },
+      "id": "cr-select",
+      "name": "Select Building Issues",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Select Building Issues').item.json.owner+'/'+$('Select Building Issues').item.json.repo+'/issues/'+$('Select Building Issues').item.json.number+'/comments?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "cr-comments",
+      "name": "Read Issue comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cands=$('Select Building Issues').all().map(x=>x.json),out=[];\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst cmp=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id;\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const i=cands[r.pairedItem?.item??n]; if(!i)continue;\n  const resp=r.json,cs=resp.body;\n  if(resp.statusCode!==200||!Array.isArray(cs)||cs.length>=100||/rel=\"next\"/i.test(String(resp.headers?.link||resp.headers?.Link||'')))continue;\n  const spec=cs.filter(c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->')).sort(cmp).pop();\n  if(!spec||!trusted(spec,i))continue;\n  const sid=String(spec.id);\n  const approval=cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+sid&&cmp(c,spec)>0).sort(cmp).pop();\n  if(!approval)continue;\n  const handoff=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:handoff:'+sid+' -->')&&trusted(c,i)&&cmp(c,approval)>0);\n  if(!handoff)continue;\n  const run='issue-'+i.number+'-'+approval.id,branch='factory/'+run;\n  const intent=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:run-intent:'+sid+':'+run+' -->')&&trusted(c,i)&&cmp(c,handoff)>0);\n  const start=intent&&cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:start:'+sid+':'+run+' -->')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&String(c.body).includes('\\nBranch: '+branch+'\\n')&&trusted(c,i)&&cmp(c,intent)>0);\n  if(!start)continue; // Basic A manual executions have no verified automatic record and are ignored\n  const marker=m=>cs.some(c=>String(c.body||'').startsWith('<!-- basic-a:'+m+':'+sid+':'+run+' -->')&&trusted(c,i));\n  out.push({json:{owner:i.owner,repo:i.repo,number:i.number,issue_title:clean(i.title,100),labels:(i.labels||[]).map(x=>x.name),run_id:run,branch,sid,\n    spec_url:spec.html_url,approval_url:approval.html_url,runner_url:i.runner_url,base_branch:i.base_branch,\n    has_waiting:marker('collect-waiting'),has_stuck:marker('collect-stuck'),has_delivered:marker('collect-delivered')}});\n}\nreturn out;"
+      },
+      "id": "cr-verify",
+      "name": "Verify automatic execution",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{$('Verify automatic execution').item.json.runner_url+'/tasks/'+$('Verify automatic execution').item.json.run_id+'/result'}}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "cr-result",
+      "name": "Read run result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        360
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plans=$('Verify automatic execution').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  // Unreachable runner, errors, unknown runs and every non-terminal state preserve the current lifecycle state.\n  if(res.error!==undefined||res.statusCode!==200||!b||b.run_id!==p.run_id||b.branch!==p.branch||typeof b.status!=='string')continue;\n  const mark=m=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\n  const keep=p.labels.filter(x=>!x.startsWith('factory:'));\n  if(b.status==='waiting_for_human'){\n    out.push({json:{...p,action:'waiting',should_update:false,labels:p.labels,comment_body:p.has_waiting?'':mark('collect-waiting')+'\\n## Execution is waiting for human input\\nRun ID: '+p.run_id+'\\nQuestion: '+clean(b.question,1000)+'\\nThe runner was not answered or restarted automatically. The Issue remains in Building.'}});\n  } else if(['failed','timed_out','interrupted'].includes(b.status)){\n    const code=clean(b.error?.code,64)||'unknown',message=clean(b.error?.message,500)||'No explanation reported';\n    out.push({json:{...p,action:'stuck',should_update:true,labels:[...keep,'factory:stuck'],comment_body:p.has_stuck?'':mark('collect-stuck')+'\\n## Automatic execution stopped\\nRun ID: '+p.run_id+'\\nStatus: '+b.status+'\\nReason: '+code+': '+message+'\\nNo code was delivered and no pull request was created. The Issue was moved to Stuck for human inspection.'}});\n  } else if(b.status==='succeeded'){\n    out.push({json:{...p,action:'deliver',summary:clean(b.summary,3000)}});\n  }\n}\nreturn out;"
+      },
+      "id": "cr-decide",
+      "name": "Decide outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-deliver",
+              "leftValue": "={{$json.action}}",
+              "rightValue": "deliver",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-deliver-n",
+      "name": "Needs delivery?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{$('Needs delivery?').item.json.runner_url+'/tasks/'+$('Needs delivery?').item.json.run_id+'/delivery'}}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "cr-deliver",
+      "name": "Request delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        260
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plans=$('Needs delivery?').all().map(x=>x.json),out=[];\nconst mark=(p,m)=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  const stuck=reason=>out.push({json:{...p,action:'stuck',should_update:true,labels:[...p.labels.filter(x=>!x.startsWith('factory:')),'factory:stuck'],comment_body:p.has_stuck?'':mark(p,'collect-stuck')+'\\n## Automatic delivery stopped\\nRun ID: '+p.run_id+'\\nReason: '+reason+'\\nNo pull request was created. The Issue was moved to Stuck for human inspection.'}});\n  if(res.error!==undefined||typeof res.statusCode!=='number')continue; // runner unavailable: stay in Building, retry with the same run ID\n  if(res.statusCode===409&&b?.error?.code==='no_changes'){stuck('The execution succeeded but produced no changes to deliver.');continue;}\n  if(res.statusCode===409&&b?.error?.code==='branch_violation'){stuck('Branch isolation check failed; operator inspection is required.');continue;}\n  if(res.statusCode===200&&b&&b.delivered===true&&b.run_id===p.run_id&&b.branch===p.branch&&/^[0-9a-f]{40}$/.test(String(b.commit))&&Number.isInteger(b.files_changed))\n    out.push({json:{...p,action:'create_pr',commit:b.commit,base_commit:String(b.base_commit||''),files_changed:b.files_changed}});\n  // 502 (retry), 503, 401, 404 or any other response: preserve Building and retry on the next poll\n}\nreturn out;"
+      },
+      "id": "cr-validate",
+      "name": "Validate delivery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-pr",
+              "leftValue": "={{$json.action}}",
+              "rightValue": "create_pr",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-pr-n",
+      "name": "PR delivery?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2620,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Validate delivery').item.json.owner+'/'+$('Validate delivery').item.json.repo+'/pulls?head='+encodeURIComponent($('Validate delivery').item.json.owner+':'+$('Validate delivery').item.json.branch)+'&state=all&per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "cr-find",
+      "name": "Find existing pull request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2840,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plans=$('Validate delivery').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json; if(res.statusCode!==200||!Array.isArray(res.body)||res.body.length>=100)throw new Error('Cannot list existing pull requests; no pull request was created');\n  const closes=new RegExp('(?:^|\\\\s)Closes #'+p.number+'(?!\\\\d)','i');\n  const matches=pr=>pr.head?.ref===p.branch&&String(pr.head?.repo?.full_name).toLowerCase()===(p.owner+'/'+p.repo).toLowerCase()&&pr.base?.ref===p.base_branch&&closes.test(String(pr.body||''))&&pr.head?.sha===p.commit;\n  if(res.body.length>1||(res.body.length===1&&!matches(res.body[0])))throw new Error('An existing pull request does not match the verified execution; no duplicate was created');\n  const body=['Closes #'+p.number,'','## Implementation summary','_Reported by the Codex agent; not independently verified._','',p.summary||'No summary was reported.','',\n   '## Delivered change (verified by the runner)','- Run ID: '+p.run_id,'- Branch: '+p.branch,'- Base commit: '+p.base_commit,'- Delivered commit: '+p.commit,'- Files changed: '+p.files_changed,'',\n   '## Test results','No test results were recorded by the runner for this execution. Run the repository tests during human review before merging.','',\n   '## Provenance','- Specification: '+p.spec_url,'- Product Owner approval: '+p.approval_url,'',\n   'This pull request was created automatically. Human review and merge are required; automation never approves or merges.'].join('\\n');\n  out.push({json:{...p,action:res.body.length?'reuse':'create',pr_title:'Issue #'+p.number+': '+p.issue_title,pr_body:body}});\n}\nreturn out;"
+      },
+      "id": "cr-plan",
+      "name": "Plan pull request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "needs-create",
+              "leftValue": "={{$json.action}}",
+              "rightValue": "create",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "needs-create-n",
+      "name": "Create pull request needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3280,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Plan pull request').item.json.owner+'/'+$('Plan pull request').item.json.repo+'/pulls'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {title: $('Plan pull request').item.json.pr_title, head: $('Plan pull request').item.json.branch, base: $('Plan pull request').item.json.base_branch, body: $('Plan pull request').item.json.pr_body, draft: false} }}"
+      },
+      "id": "cr-create",
+      "name": "Create pull request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3500,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Plan pull request').item.json.owner+'/'+$('Plan pull request').item.json.repo+'/pulls?head='+encodeURIComponent($('Plan pull request').item.json.owner+':'+$('Plan pull request').item.json.branch)+'&state=all&per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "cr-find2",
+      "name": "Find pull request for confirmation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3720,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plans=$('Plan pull request').all().map(x=>x.json),out=[];\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,list=res.body;\n  if(res.statusCode!==200||!Array.isArray(list)||list.length!==1)throw new Error('Expected exactly one pull request for the verified branch; delivery requires inspection');\n  const pr=list[0],closes=new RegExp('(?:^|\\\\s)Closes #'+p.number+'(?!\\\\d)','i');\n  if(pr.head?.ref!==p.branch||String(pr.head?.repo?.full_name).toLowerCase()!==(p.owner+'/'+p.repo).toLowerCase()||pr.base?.ref!==p.base_branch||!closes.test(String(pr.body||''))||pr.head?.sha!==p.commit)throw new Error('The pull request does not match the verified execution');\n  out.push({json:{...p,should_update:false,labels:p.labels,comment_body:p.has_delivered?'':'<!-- basic-a:collect-delivered:'+p.sid+':'+p.run_id+' -->\\n## Automatic delivery completed\\nRun ID: '+p.run_id+'\\nPull request: #'+pr.number+'\\nDelivered commit: '+p.commit+'\\nThe Issue moves to Your QA through the existing pull request tracking. Human review and merge are required.'}});\n}\nreturn out;"
+      },
+      "id": "cr-confirm",
+      "name": "Confirm pull request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3940,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "needs-comment",
+              "leftValue": "={{$json.comment_body}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "needs-comment-n",
+      "name": "Needs comment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4160,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Needs comment?').item.json.owner+'/'+$('Needs comment?').item.json.repo+'/issues/'+$('Needs comment?').item.json.number+'/comments'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {body: $('Needs comment?').item.json.comment_body} }}"
+      },
+      "id": "cr-post",
+      "name": "Post Issue comment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4380,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "needs-label",
+              "leftValue": "={{$('Needs comment?').item.json.should_update}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "needs-label-n",
+      "name": "Needs lifecycle update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4600,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "PUT",
+        "url": "={{'https://api.github.com/repos/'+$('Needs comment?').item.json.owner+'/'+$('Needs comment?').item.json.repo+'/issues/'+$('Needs comment?').item.json.number+'/labels'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: $('Needs comment?').item.json.labels} }}"
+      },
+      "id": "cr-label",
+      "name": "Set Issue labels",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4820,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Read open Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read open Issues": {
+      "main": [
+        [
+          {
+            "node": "Select Building Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Building Issues": {
+      "main": [
+        [
+          {
+            "node": "Read Issue comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Issue comments": {
+      "main": [
+        [
+          {
+            "node": "Verify automatic execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify automatic execution": {
+      "main": [
+        [
+          {
+            "node": "Read run result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read run result": {
+      "main": [
+        [
+          {
+            "node": "Decide outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide outcome": {
+      "main": [
+        [
+          {
+            "node": "Needs delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs delivery?": {
+      "main": [
+        [
+          {
+            "node": "Request delivery",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request delivery": {
+      "main": [
+        [
+          {
+            "node": "Validate delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate delivery": {
+      "main": [
+        [
+          {
+            "node": "PR delivery?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PR delivery?": {
+      "main": [
+        [
+          {
+            "node": "Find existing pull request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find existing pull request": {
+      "main": [
+        [
+          {
+            "node": "Plan pull request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan pull request": {
+      "main": [
+        [
+          {
+            "node": "Create pull request needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create pull request needed?": {
+      "main": [
+        [
+          {
+            "node": "Create pull request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find pull request for confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create pull request": {
+      "main": [
+        [
+          {
+            "node": "Find pull request for confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find pull request for confirmation": {
+      "main": [
+        [
+          {
+            "node": "Confirm pull request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm pull request": {
+      "main": [
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs comment?": {
+      "main": [
+        [
+          {
+            "node": "Post Issue comment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs lifecycle update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Issue comment": {
+      "main": [
+        [
+          {
+            "node": "Needs lifecycle update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs lifecycle update?": {
+      "main": [
+        [
+          {
+            "node": "Set Issue labels",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}
