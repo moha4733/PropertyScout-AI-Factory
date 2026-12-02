@@ -1,6 +1,7 @@
 """Authenticated local HTTP runner with durable idempotency and serial execution."""
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import base64
 import fcntl
 import hashlib
 import hmac
@@ -67,6 +68,8 @@ class Config:
     kill_grace_seconds: float = 1
     github_api_url: str = 'https://api.github.com'
     excluded_issues: tuple = (3, 16, 19)
+    delivery_token: str = field(default='', repr=False)
+    delivery_remote: str = ''
 
     def __post_init__(self):
         for name in ['repo_path', 'state_dir', 'work_root']:
@@ -82,6 +85,12 @@ class Config:
             raise ValueError('Execution deadline must be between zero and 1800 seconds')
         if not self.codex_command or not all(isinstance(x, str) and x for x in self.codex_command):
             raise ValueError('Invalid operator-configured Codex command')
+        if self.delivery_token:
+            if self.delivery_token in {self.http_token, self.github_token, self.codex_api_key}:
+                raise ValueError('The delivery credential must be dedicated to branch delivery')
+            official = {'https://github.com/' + self.repository, 'https://github.com/' + self.repository + '.git'}
+            if self.delivery_remote and self.delivery_remote not in official and not Path(self.delivery_remote).is_absolute():
+                raise ValueError('Delivery remote must be the configured GitHub repository or an absolute local path')
 
 
 class Runner:
@@ -92,6 +101,7 @@ class Runner:
         self._thread = None
         self._busy = None
         self._closed = False
+        self._delivery_lock = threading.Lock()
         self.base_env = {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8',
                          'GIT_TERMINAL_PROMPT': '0', 'GIT_CONFIG_NOSYSTEM': '1',
                          'GIT_CONFIG_GLOBAL': os.devnull}
@@ -375,6 +385,101 @@ class Runner:
                     self._marker('')
                 self._busy = None
 
+    def _delivery_view(self, job):
+        delivery = job['delivery']
+        return {'run_id': job['run_id'], 'branch': job['branch'], 'base_commit': job['base_commit'],
+                'commit': delivery['commit'], 'files_changed': delivery['files_changed'],
+                'changes': delivery['changes'], 'delivered': delivery['state'] == 'pushed', 'tests': None}
+
+    def _changes(self, work, base, commit):
+        """Summary derived only from Git: per-file status and line counts between the base and the commit."""
+        status = {}
+        for line in self._git(work, 'diff', '--name-status', '--no-renames', base, commit).splitlines():
+            code, _, path = line.partition('\t')
+            status[path] = code[:1]
+        files = []
+        for line in self._git(work, 'diff', '--numstat', '--no-renames', base, commit).splitlines():
+            added, deleted, path = line.split('\t', 2)
+            files.append({'path': path[:300], 'status': status.get(path, 'M'),
+                          'additions': None if added == '-' else int(added),
+                          'deletions': None if deleted == '-' else int(deleted)})
+        return {'files': files[:50], 'file_count': len(files), 'truncated': len(files) > 50,
+                'additions': sum(f['additions'] or 0 for f in files),
+                'deletions': sum(f['deletions'] or 0 for f in files)}
+
+    def deliver(self, run_id):
+        """Commit and push only the verified feature branch of a succeeded run; idempotent and serialized."""
+        if not self.config.delivery_token:
+            raise RequestError(503, 'delivery_disabled', 'Branch delivery is not configured')
+        with self._delivery_lock:
+            with self._mutex:
+                row = self._get(run_id)
+                if not row:
+                    raise RequestError(404, 'run_not_found', 'Run not found')
+                job = row[1]
+                if self.recovery_required or self._stop.is_set():
+                    raise RequestError(503, 'recovery_required', 'Runner stopped or operator recovery required')
+                if job['status'] != 'succeeded' or not job.get('base_commit'):
+                    raise RequestError(409, 'not_deliverable', 'Only a succeeded execution can be delivered')
+                if job.get('delivery', {}).get('state') == 'pushed':
+                    return self._delivery_view(job)
+            branch, base = job['branch'], job['base_commit']
+            work = self.config.work_root / run_id
+            try:
+                if branch != 'factory/' + run_id or not work.is_dir():
+                    raise RequestError(409, 'branch_violation', 'Branch isolation check failed; delivery refused')
+                if (self._git(work, 'symbolic-ref', '--short', 'HEAD') != branch
+                        or self._git(self.config.repo_path, 'rev-parse', 'refs/heads/main^{commit}') != base
+                        or self._git(self.config.repo_path, 'symbolic-ref', 'HEAD') != 'refs/heads/main'):
+                    raise RequestError(409, 'branch_violation', 'Branch isolation check failed; delivery refused')
+                safe = ['-c', 'core.hooksPath=' + os.devnull, '-c', 'commit.gpgsign=false']
+                identity = 'factory-runner@users.noreply.github.com'
+                recorded = job.get('delivery', {}).get('commit')
+                dirty = bool(self._git(work, 'status', '--porcelain'))
+                head = self._git(work, 'rev-parse', 'HEAD')
+                if recorded:
+                    # Retry: deliver exactly the recorded commit; anything else in the worktree is unexpected.
+                    if head != recorded or dirty:
+                        raise RequestError(409, 'delivery_conflict', 'The worktree changed after the delivery commit was recorded')
+                    commit = recorded
+                else:
+                    if head != base and (dirty or self._git(work, 'log', '-1', '--format=%ae') != identity
+                                         or self._git(work, 'rev-list', '--count', base + '..HEAD') != '1'):
+                        raise RequestError(409, 'delivery_conflict', 'Unexpected commits or changes in the task worktree')
+                    if dirty:
+                        self._git(work, *safe, 'add', '-A')
+                        self._git(work, *safe, '-c', 'user.name=Factory Runner', '-c', 'user.email=' + identity,
+                                  'commit', '--no-verify', '-m', 'Automated implementation for run ' + run_id)
+                    commit = self._git(work, 'rev-parse', 'HEAD')
+                    if commit == base:
+                        raise RequestError(409, 'no_changes', 'The execution produced no changes to deliver')
+                    self._git(work, 'merge-base', '--is-ancestor', base, commit)
+                    changes = self._changes(work, base, commit)
+                    job['delivery'] = {'state': 'committed', 'commit': commit,
+                                       'files_changed': changes['file_count'], 'changes': changes}
+                    with self._mutex:
+                        self._save(job)
+                remote = self.config.delivery_remote or 'https://github.com/' + self.config.repository + '.git'
+                env = dict(self.base_env)
+                if remote.startswith('https://'):
+                    header = base64.b64encode(('x-access-token:' + self.config.delivery_token).encode()).decode()
+                    env.update(GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='http.extraheader',
+                               GIT_CONFIG_VALUE_0='Authorization: Basic ' + header)
+                # One explicit refspec: the verified commit to the task branch only; never main, never forced.
+                subprocess.run(['git', '-C', str(self.config.repo_path), '-c', 'core.hooksPath=' + os.devnull,
+                                'push', '--no-verify', remote, commit + ':refs/heads/' + branch], env=env,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=120, check=True)
+                job['delivery']['state'] = 'pushed'
+                with self._mutex:
+                    self._save(job)
+                return self._delivery_view(job)
+            except RequestError:
+                raise
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                # The local commit is retained; the identical retry resumes at the push.
+                raise RequestError(502, 'delivery_failed', 'Branch delivery failed; retry with the same run ID') from None
+
     def close(self):
         if self._closed:
             return
@@ -452,6 +557,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(202, {'run_id': job['run_id'], 'status': job['status'],
                                      'status_url': '/tasks/' + job['run_id'],
                                      'result_url': '/tasks/' + job['run_id'] + '/result'})
+                return
+            delivery = re.fullmatch(r'/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/delivery', url.path)
+            if self.command == 'POST' and delivery:
+                if self.headers.get('Content-Length', '0') != '0' or self.headers.get('Transfer-Encoding'):
+                    self.close_connection = True
+                    raise RequestError(400, 'invalid_request', 'Delivery takes no request body')
+                self.send_json(200, self.server.runner.deliver(delivery[1]))
                 return
             match = re.fullmatch(r'/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,63})(/result)?', url.path)
             if self.command == 'GET' and match:

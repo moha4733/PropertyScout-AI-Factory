@@ -420,6 +420,96 @@
           }
         }
       }
+    },
+    "/tasks/{run_id}/delivery": {
+      "post": {
+        "operationId": "deliverTask",
+        "summary": "Commit and push only the verified isolated feature branch of a succeeded run (idempotent; never main, never merges)",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "description": "No .., trailing dot, or .lock suffix."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Branch is delivered; repeated calls return the same commit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Delivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request body not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Bearer authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "not_deliverable, no_changes, branch_violation or delivery_conflict (unexpected worktree change after the commit was recorded)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "delivery_failed; retry with the same run ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "delivery_disabled or recovery_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -608,6 +698,110 @@
               },
               "message": {
                 "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "branch",
+          "base_commit",
+          "commit",
+          "files_changed",
+          "delivered",
+          "tests",
+          "changes"
+        ],
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "base_commit": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "files_changed": {
+            "type": "integer"
+          },
+          "delivered": {
+            "type": "boolean"
+          },
+          "tests": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Always null: the runner does not execute or record tests."
+          },
+          "changes": {
+            "type": "object",
+            "description": "Summary derived only from Git (base..commit); never from agent text.",
+            "required": [
+              "files",
+              "file_count",
+              "truncated",
+              "additions",
+              "deletions"
+            ],
+            "properties": {
+              "files": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "path",
+                    "status",
+                    "additions",
+                    "deletions"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "A",
+                        "M",
+                        "D",
+                        "T"
+                      ]
+                    },
+                    "additions": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "deletions": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              },
+              "file_count": {
+                "type": "integer"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "additions": {
+                "type": "integer"
+              },
+              "deletions": {
+                "type": "integer"
               }
             }
           }

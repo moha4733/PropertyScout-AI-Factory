@@ -21,19 +21,30 @@ IMAGE = 'n8nio/n8n:2.45.7'  # verified version; never use latest
 CREDENTIAL_ID = 'testHdrAuth01'
 
 
-class RealN8nTests(base.StartTaskIntegrationTests):
+class RealEngine:
+    """Mixin: run each poll on a throwaway real n8n container instead of the simulated executor."""
     direct = False
+
+    @staticmethod
+    def workflow_error(output):
+        """True when the run itself failed. A node that continues on failure legitimately emits an `error` item."""
+        start = output.find('{\n')
+        try:
+            data = json.JSONDecoder().raw_decode(output[start:])[0]
+            return bool(data['data']['resultData'].get('error'))
+        except (ValueError, KeyError, TypeError):
+            return bool(re.search(r'"resultData"\s*:\s*\{\s*"error"', output))
 
     def poll(self, auto=True, abort_after=None, **inputs):
         self.assertIsNone(abort_after)
-        workflow = json.loads(base.WORKFLOW.read_text())
+        workflow = json.loads(Path(self.workflow).read_text())
         port = lambda url: url.rsplit(':', 1)[1]
         github = 'http://host.docker.internal:' + port(self.github.url)
         runner = 'http://host.docker.internal:' + port(self.direct_url if self.direct else self.proxy.url)
         values = {'owner': 'fixture', 'repo': 'factory', 'product_owner_id': '42', 'runner_url': runner, **inputs}
         if auto is not None:
             values['automatic_start_enabled'] = 'true' if auto else 'false'
-        workflow.update(id='fixtureStart1', name='Isolated Start Task', active=False)
+        workflow.update(id='fixtureWorkflow1', name='Isolated Start Task', active=False)
         workflow['nodes'][0].update(type='n8n-nodes-base.manualTrigger', typeVersion=1, parameters={})
         for node in workflow['nodes']:
             if node['name'] == 'Inputs':
@@ -43,7 +54,7 @@ class RealN8nTests(base.StartTaskIntegrationTests):
                 node['parameters']['url'] = node['parameters']['url'].replace('https://api.github.com', github)
                 if node['parameters'].get('authentication') == 'predefinedCredentialType':
                     del node['parameters']['authentication'], node['parameters']['nodeCredentialType']
-                if node['name'] == 'Submit to runner':  # bind the test-only Header Auth credential
+                if node['parameters'].get('genericAuthType') == 'httpHeaderAuth':  # bind the test-only Header Auth credential
                     node['credentials'] = {'httpHeaderAuth': {'id': CREDENTIAL_ID, 'name': 'Test runner header auth'}}
         with tempfile.TemporaryDirectory(prefix='n8n-fixture-') as directory:
             Path(directory, 'workflow.json').write_text(json.dumps(workflow))
@@ -51,7 +62,7 @@ class RealN8nTests(base.StartTaskIntegrationTests):
                 'id': CREDENTIAL_ID, 'name': 'Test runner header auth', 'type': 'httpHeaderAuth',
                 'data': {'name': 'Authorization', 'value': 'Bearer ' + self.token}}]))
             script = ('n8n import:credentials --input=/fx/credentials.json && n8n import:workflow --input=/fx/workflow.json '
-                      '&& n8n execute --id=fixtureStart1 --rawOutput')
+                      '&& n8n execute --id=fixtureWorkflow1 --rawOutput')
             result = subprocess.run(
                 ['docker', 'run', '--rm', '--add-host', 'host.docker.internal:host-gateway', '-v', directory + ':/fx:ro',
                  '-e', 'N8N_DIAGNOSTICS_ENABLED=false', '-e', 'N8N_VERSION_NOTIFICATIONS_ENABLED=false',
@@ -60,9 +71,11 @@ class RealN8nTests(base.StartTaskIntegrationTests):
         output = result.stdout + result.stderr
         imported = 'Successfully imported' in output
         self.assertTrue(imported, output[-3000:])
-        failed = result.returncode != 0 or re.search(r'"error"\s*:\s*\{', output) or 'Execution was NOT successful' in output
+        failed = result.returncode != 0 or 'Execution was NOT successful' in output or self.workflow_error(output)
         return {'ok': not failed, 'error': output}
 
+
+class RealN8nTests(RealEngine, base.StartTaskIntegrationTests):
     # n8n CLI cannot be interrupted at a chosen node; those scenarios are covered by the simulated executor suite.
     test_interrupted_executions_resume_with_the_same_run_id = None
 

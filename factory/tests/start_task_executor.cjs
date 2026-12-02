@@ -74,6 +74,7 @@ async function run(name, items) {
     outputs = [yes, no];
   } else throw new Error('Unsupported node type ' + node.type);
   out[name] = outputs.flat();
+  trace.push([name, 'items', outputs.map(o => o.length)]);
   if (cfg.abort_after === name) throw new Abort('Execution interrupted after ' + name);
   for (const [o, list] of (wf.connections[name]?.main || []).entries())
     for (const edge of list) if ((outputs[o] || []).length) await run(edge.node, outputs[o]);

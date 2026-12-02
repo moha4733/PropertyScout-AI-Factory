@@ -21,7 +21,9 @@ def main():
         runner = Runner(Config(args.repository, args.owner_id, args.repo_path, args.state_dir, args.work_root,
                                os.environ.get('FACTORY_RUNNER_TOKEN', ''),
                                os.environ.get('FACTORY_GITHUB_TOKEN', ''),
-                               os.environ.get('FACTORY_CODEX_API_KEY', ''), codex_command=(args.codex,)))
+                               os.environ.get('FACTORY_CODEX_API_KEY', ''), codex_command=(args.codex,),
+                               delivery_token=os.environ.get('FACTORY_DELIVERY_TOKEN', ''),
+                               delivery_remote=os.environ.get('FACTORY_DELIVERY_REMOTE', '')))
         server = HTTPServer(runner, args.port)
     except (ValueError, RuntimeError, OSError) as error:
         parser.exit(2, str(error) + '\n')
