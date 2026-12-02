@@ -71,6 +71,9 @@ class CollectBase(base.IntegrationBase):
                                  'approval_comment_id': 103}).encode())
             with base.urlopen(request, timeout=10) as response:
                 assert response.status == 202
+        self.settle()
+        self.assertNotEqual((self.runner.get(self.RUN).get('error') or {}).get('code'), 'cleanup_failed',
+                            'Runner cleanup kept failing after four fresh attempts: a real cleanup defect, not host noise')
 
     def remote_refs(self):
         out = subprocess.check_output(['git', '-C', str(self.remote), 'show-ref'], text=True)
@@ -120,15 +123,26 @@ class CollectResultsTests(CollectBase):
         self.assertTrackerAccepts(pr)
 
     def assertTrackerAccepts(self, pr):
+        """The existing Track Pull Requests nodes verify the automatic records and move Building to Your QA."""
         tracker = json.loads((ROOT / 'workflows' / 'track-pull-requests.json').read_text())
-        source = next(n['parameters']['jsCode'] for n in tracker['nodes'] if n['name'] == 'Verify task and branch')
-        script = ('const verify=new Function("$","$json",%s);const issue={number:24,user:{id:42,type:"User"},author_association:"OWNER",'
-                  'body:"I personally reviewed and submitted this Issue; it was not submitted by an agent."};'
-                  'const pr=%s;const r=verify(n=>n==="Inputs"?{first:()=>({json:{}})}:{item:{json:{issue,pr,owner:"fixture",repo:"factory",product_owner_id:"42"}}},'
-                  '{body:%s,headers:{}}).json.task_verified;console.log(JSON.stringify(r))') % (
-            json.dumps(source), json.dumps(pr), json.dumps(self.github.comments))
+        code = {n['name']: n['parameters'].get('jsCode') for n in tracker['nodes']}
+        script = r'''
+const verify = new Function('$', '$json', @@VERIFY@@), derive = new Function('$', '$input', @@DERIVE@@);
+const issue = {number: 24, user: {id: 42, type: 'User'}, author_association: 'OWNER', labels: [{name: 'factory:building'}],
+  body: 'I personally reviewed and submitted this Issue; it was not submitted by an agent.'};
+const pr = @@PR@@; pr.merged = false; pr.auto_merge = null;
+const config = {owner: 'fixture', repo: 'factory', product_owner_id: '42'};
+const verified = verify(n => n === 'Inputs' ? {first: () => ({json: {}})} : {item: {json: {issue, pr, ...config}}},
+  {body: @@COMMENTS@@, headers: {}}).json;
+const result = derive(n => n === 'Inputs' ? {first: () => ({json: config})} : n === 'Read PR reviews' ?
+  {all: () => [{json: {body: []}, pairedItem: {item: 0}}]} : {all: () => [{json: verified}]},
+  {all: () => [{json: {body: [], headers: {}}, pairedItem: {item: 0}}]});
+console.log(JSON.stringify([verified.task_verified, result.map(x => x.json.target)]));
+'''.replace('@@COMMENTS@@', json.dumps(self.github.comments)).replace('@@PR@@', json.dumps(pr)) \
+            .replace('@@VERIFY@@', json.dumps(code['Verify task and branch'])).replace('@@DERIVE@@', json.dumps(code['Derive Issue lifecycle']))
         result = subprocess.run(['node', '-e', script], text=True, capture_output=True)
-        self.assertEqual((result.returncode, result.stdout.strip()), (0, 'true'), result.stderr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [True, ['factory:your-qa']])
 
     def test_repeated_and_concurrent_polling_never_duplicate_delivery(self):
         self.start_automatic()
@@ -259,6 +273,11 @@ class CollectResultsTests(CollectBase):
         runner_nodes = [n for n in workflow['nodes'] if n['parameters'].get('genericAuthType') == 'httpHeaderAuth']
         self.assertEqual({n['name'] for n in runner_nodes}, {'Read run result', 'Request delivery'})
         self.assertTrue(all(not n.get('retryOnFail') for n in runner_nodes))
+        # Agent communication is out of scope: the only runner operations are reading a result and delivering.
+        self.assertEqual([(n['parameters']['method'], n['parameters']['url'].rsplit("+'", 1)[1]) for n in runner_nodes],
+                         [('GET', "/result'}}"), ('POST', "/delivery'}}")])
+        self.assertFalse([n for n in workflow['nodes'] if n['type'].endswith('httpRequest')
+                          and any(w in str(n['parameters'].get('jsonBody', '')) for w in ('answer', 'resume'))])
         # The write credentials never reach the coding agent: the fixture agent saw none, and its prompt held none.
         self.start_automatic()
         self.finish()

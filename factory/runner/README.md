@@ -75,6 +75,14 @@ Application code cannot make a GitHub token incapable of merging a pull request 
 - The delivery token: fine-grained, single repository, **Contents: write** and Metadata read only.
 - The n8n GitHub credential: Issues and Pull requests write, no Contents write, no Administration; it must not be able to bypass the ruleset.
 
+#### Recommended setup for a solo developer who merges manually
+GitHub cannot scope a token to "create but not merge" a pull request, and a token owned by the repository owner can always merge. Separate *identities*, not just scopes:
+1. Create a second GitHub account (machine user) or GitHub App for automation, added with **write** (not admin) access. Use it for the runner's `FACTORY_DELIVERY_TOKEN` (fine-grained, this repository only, Contents: write, Metadata: read) and for the n8n credential bound **only** to the `Create pull request` node (Pull requests: write, Metadata: read).
+2. Keep the owner-identity n8n credential (the existing workflows require Product Owner-authored records) but restrict it to Issues: write, Pull requests: **read**, Metadata: read, no Contents. Without Pull requests: write it cannot create or merge pull requests.
+3. Ruleset on `main` (enforcement Active, bypass list empty): require a pull request, **1 required approval**, dismiss stale approvals on new commits, block force pushes and deletions. The bot authors the PR, so you can approve it as yourself and merge manually; the bot can neither approve its own PR nor push to `main`. Do not add yourself to the bypass list except as a deliberate emergency decision.
+4. Optional second ruleset: allow only the bot to create/update `factory/*`.
+With the 1-approval rule and a bot-authored PR the automation cannot land code even if its tokens leak; you retain the approve-then-merge path. If you instead keep a single owner-identity token for automation, no GitHub setting can prevent that token from merging.
+
 ## Verification
 
 ```sh

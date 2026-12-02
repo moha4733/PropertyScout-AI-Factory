@@ -94,6 +94,8 @@ class DeliveryTests(unittest.TestCase):
             self.git('worktree', 'prune')
             self.git('branch', '-D', 'factory/' + run)
             self.start()
+        self.assertNotEqual((job.get('error') or {}).get('code'), 'cleanup_failed',
+                            'Runner cleanup kept failing after four fresh attempts: a real cleanup defect, not host noise')
         return job
 
     def attempt_task(self, run, mode):
