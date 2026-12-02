@@ -1,0 +1,48 @@
+"""Controlled executable, never an AI call. Used only in temporary test repositories."""
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import time
+
+control = json.loads(Path(sys.argv[1]).read_text())
+root = Path(control['root'])
+args = sys.argv[2:]
+prompt = sys.stdin.read()
+work = Path(args[args.index('--cd') + 1])
+result = Path(args[args.index('--output-last-message') + 1])
+branch = subprocess.check_output(['git', 'symbolic-ref', '--short', 'HEAD'], cwd=work).decode().strip()
+checkout_main = subprocess.run(['git', 'checkout', 'main'], cwd=work, capture_output=True).returncode
+record = {'args': args, 'branch': branch, 'main_checkout_rejected': checkout_main != 0,
+          'has_codex_key': bool(os.environ.get('CODEX_API_KEY')),
+          'forbidden_environment': [k for k in os.environ if k in
+                                    {'FACTORY_RUNNER_TOKEN', 'FACTORY_GITHUB_TOKEN', 'GH_TOKEN',
+                                     'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'DOCKER_HOST'}],
+          'secret_in_prompt': any(secret in prompt for secret in control['secrets'])}
+with (root / 'launches.jsonl').open('a') as log:
+    log.write(json.dumps(record) + '\n')
+(work / 'runner-fixture.txt').write_text('Feature branch fixture change\n')
+mode = control.get('mode', 'success')
+if mode == 'hang':
+    child = subprocess.Popen([sys.executable, '-c',
+                              'import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)'],
+                             start_new_session=True)
+    (root / 'child.pid').write_text(str(child.pid))
+    time.sleep(60)
+time.sleep(control.get('delay', 0.02))
+if mode == 'fail':
+    print(' '.join(control['secrets']))
+    print(' '.join(control['secrets']), file=sys.stderr)
+    sys.exit(7)
+if mode == 'branch':
+    subprocess.run(['git', 'symbolic-ref', 'HEAD', 'refs/heads/main'], cwd=work, check=True)
+if mode == 'invalid':
+    result.write_text('broken JSON')
+elif mode == 'large':
+    result.write_text('x' * 70000)
+else:
+    result.write_text(json.dumps({'status': 'needs_input' if mode == 'question' else 'completed',
+                                 'summary': ' '.join(control['secrets']) if mode == 'secret' else 'Fixture completed',
+                                 'question': 'Which region? ' + control['secrets'][0] if mode == 'question' else ''}))
