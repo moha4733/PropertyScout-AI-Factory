@@ -1,0 +1,77 @@
+# Basic B Python HTTP Runner
+
+This delivers Issue #24: approved tasks execute asynchronously through the non-interactive Codex CLI, one at a time, in separate Git worktrees. It uses Python 3.12+ standard-library modules on macOS/Linux, Git, POSIX `ps`, and Codex CLI. The invocation flags were checked against installed `codex-cli 0.172.0` help. No Python packages are required.
+
+This component provides the HTTP runner. It does not import/change n8n workflows, implement Collect Results or automatic PR creation, approve/merge PRs, or change the PropertyScout application. Deployment and later orchestration remain separate reviewed work.
+
+## Run
+
+Use a dedicated unprivileged service account with no administrative GitHub/SSH credentials, Docker socket, or host credential directories. Configure a separate clean clone, checked out on `main`, whose credential-free HTTPS `origin` matches the configured repository. Do not use the development checkout containing this implementation or existing uncommitted evidence files as the runtime source. State, source, and worktrees must be separate directories.
+
+Supply these dedicated secrets through the operator's secret store/service environment, never command arguments or repository files:
+
+- `FACTORY_RUNNER_TOKEN`: at least 32 characters, shared with the local HTTP caller.
+- `FACTORY_GITHUB_TOKEN`: repository-scoped read-only Metadata and Issues access; used only by the runner's GitHub verification client.
+- `FACTORY_CODEX_API_KEY`: task-scoped Codex API credential. It is passed to the Codex client as `CODEX_API_KEY`; it is excluded from agent shell commands by an explicit `shell_environment_policy.inherit="none"` policy.
+
+The runner creates a temporary empty `HOME`/`CODEX_HOME` per execution, ignores user Codex configuration, requests the `workspace-write` sandbox with approval policy `never`, and uses ephemeral sessions. It never copies existing host authentication. The OS account and Codex sandbox are the execution boundaries; this implementation does not introduce Docker isolation or claim to sandbox hostile executables independently of them.
+
+From the repository containing the installed runner code:
+
+```sh
+python3 -m factory.runner \
+  --repository moha4733/PropertyScout-AI-Factory --owner-id 201289042 \
+  --repo-path /srv/factory/source \
+  --state-dir /srv/factory/state --work-root /srv/factory/worktrees \
+  --port 8081
+```
+
+Only `127.0.0.1` binding is supported. Every endpoint requires `Authorization: Bearer <FACTORY_RUNNER_TOKEN>`. No credentials are accepted in URLs or task bodies. The CLI's `--codex` executable is trusted operator configuration; callers cannot choose executables, commands, paths, branches, timeouts, or repositories.
+
+## HTTP contract
+
+[openapi.json](openapi.json) is the authoritative HTTP schema. All responses are JSON, with `Cache-Control: no-store`.
+
+`POST /tasks` accepts exactly:
+
+```json
+{
+  "run_id": "example-task-run-1",
+  "issue_number": 123,
+  "spec_comment_id": 456,
+  "approval_comment_id": 789
+}
+```
+
+The numeric IDs above are illustrative. The server reads actual GitHub evidence before accepting execution. A successful response is HTTP **202**, containing `run_id`, `status`, `status_url`, and `result_url`. It waits for admission checks, not Codex completion. Worktree preparation and execution run in the background. Repeating an accepted identical run ID returns its existing record with 202, even after completion/restart, without executing again. Reusing an ID for different inputs returns 409. A different task receives 409 while admission or execution is active. Rejected requests may be corrected and resubmitted because they were never accepted.
+
+`GET /tasks/{run_id}` returns status, branch, Issue/specification/approval IDs, timestamps, and the base commit once resolved. `GET /tasks/{run_id}/result` additionally returns `exit_code`, sanitized `summary`/`question`, and structured `error` (null when absent). These endpoints return the currently available record with 200, including while queued/running; an unknown run returns 404. States are `queued`, `running`, `succeeded`, `failed`, `timed_out`, `waiting_for_human`, and `interrupted`.
+
+Errors have the shape `{"error":{"code":"...","message":"..."}}`. HTTP 400 covers malformed/oversized JSON, unknown fields (including `approved: true`), invalid IDs, commands, or path injection. HTTP 401 covers caller authentication. HTTP **403** covers unapproved, withdrawn, excluded, stale, invalid, or unverifiable GitHub tasks. HTTP 409 covers a busy runner or conflicting ID; 503 covers shutdown or required operator recovery. Failed admission starts **no Codex subprocess**. Failures after 202 appear in the result, including approval becoming invalid before spawn, missing Codex, Git preparation failures, nonzero exits, malformed output, timeout, or interruption.
+
+### Admission and human control
+
+The configured repository owner must be a human account with the configured stable ID; the Issue must be personally owner-created, open, and carry the submission attestation and exactly one eligible lifecycle label. The default Issue exclusions are **3, 16, 19**. The latest specification and explicit current approval must pass the same preserved-requirements format and identity/edit/freshness checks used by Basic A. Receipt IDs, old specifications, edited or bot/App-authored evidence, missing original criteria, and newer unincorporated feedback fail closed. Withdrawn approval returns 403. Open questions do not override a verified explicit approval.
+
+The complete original Issue body, all original criterion text and verification mappings, and verified feedback must be preserved in the specification. Inputs are bounded rather than truncated: 12,000 original Issue characters, 60,000 specification characters, 1–12 original criteria, and fewer than 100 comments with no next page. GitHub redirects, malformed responses, HTTP errors, and timeouts are denied. Potential credential material is refused before it can enter a prompt.
+
+Approval is checked again after worktree preparation and immediately before spawning Codex. The runner does not infer approval from a label or client flag. An accepted run's final record remains retrievable after a later withdrawal; returning that historical record never starts another execution.
+
+### Branches, results, timeout and recovery
+
+Every accepted run uses `factory/<run_id>` from the configured source clone's current `main` commit, saved as `base_commit`. The source checkout remains on main. Requests cannot change this mapping. Codex edits the task worktree without committing/pushing; the result branch/worktree retains its changes for human inspection. A later PR-creation task may collect/commit them. The runner makes no GitHub write, approval, or merge request. Source/main and feature-branch postconditions are checked; a violation fails the task and blocks further execution for operator inspection.
+
+The execution deadline is **1,800 seconds** by default. A shorter trusted configuration is used by tests; callers cannot override it or extend it beyond 1,800. Cleanup sends TERM then KILL to the Codex process group and discovered descendant processes, including separately-sessioned children. Cleanup failure keeps a recovery gate closed. A normal timeout that successfully cleans up releases the active-task lock. Raw stdout/stderr are discarded; only bounded, validated, sanitized final JSON is retained. The model's structured `needs_input` result produces `waiting_for_human`; no question is answered or retried automatically.
+
+A repository-wide advisory service lock prevents two runner instances from using the same source, even with different state directories. SQLite records preserve idempotency. SIGTERM/SIGINT shuts down the HTTP server and interrupts/cleans up the active task. An abrupt crash leaves a durable active marker. On restart, active records become `interrupted`, historical GET endpoints remain available, and new submissions receive 503 until the operator verifies no former task/child processes remain and resolves the source/worktree state. With the service stopped and that inspection complete, the operator may truncate `.git/factory-runner-service.lock` (do not delete a live lock file), then restart. No task is automatically resumed; use a new run ID for any authorized retry.
+
+## Verification
+
+```sh
+python3 -m unittest discover -s factory/tests -v
+python3 -m unittest discover -s factory/runner/tests -v
+```
+
+The runner tests start actual HTTP servers on ephemeral loopback ports and real controlled Python subprocesses in temporary Git repositories. They spend no AI tokens, make no production GitHub writes, and do not touch existing workflows, credentials, application code, or isolated n8n resources. They cover all eleven criteria, including a separately-sessioned timeout child, concurrent admission, durable duplicate handling, withdrawn/invalid approval, pre-spawn revalidation, questions, credential sanitization, and crash recovery state. The 30-minute default is checked; cleanup is exercised with a shortened 0.7-second deadline. Abrupt-crash persistence is simulated from its durable marker/record; graceful interruption uses an actual running process.
+
+The real Codex CLI's invocation contract is checked locally; an authenticated live model run is intentionally not performed. Future deployment must supply dedicated credentials and run under the specified OS account. See [verification.md](verification.md) for the Issue #24 acceptance mapping and observed results.
