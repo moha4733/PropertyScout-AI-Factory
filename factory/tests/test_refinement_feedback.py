@@ -142,10 +142,10 @@ assert.throws(()=>render(()=>({item:{json:b}}),{response:'broken JSON'}),/no spe
 const b=build(run()[0].json),spec=comment(110,output(b).body);
 const old=comment(100,'<!-- basic-a:spec -->\nOlder draft');
 const oldApproval=comment(109,'factory approve 100');
-const check=(i,cs)=>approve(()=>({all:()=>[{json:i}]}),{all:()=>[{json:{body:cs}}]});
+const check=(i,cs)=>approve(()=>({all:()=>[{json:i}]}),{all:()=>[{json:{statusCode:200,body:cs,headers:{}}}]});
 const i=clone(issue);i.labels=[{name:'factory:ready-for-approval'}];
-assert.deepEqual(check(i,[old,oldApproval,spec]),[],'Prior approval cannot approve a revision');
-assert.equal(check(i,[old,spec,comment(111,'factory approve 110')])[0].json.action,'approve');
+assert.deepEqual(check(i,[feedback,old,oldApproval,spec]),[],'Prior approval cannot approve a revision');
+assert.equal(check(i,[feedback,old,spec,comment(111,'factory approve 110')])[0].json.action,'approve');
 // Invalid model output never produces a spec, and the claimed Issue remains Refining.
 i.labels=[{name:'factory:refining'}];
 const selected=select(()=>({first:()=>({json:{...i,excluded_issue_numbers:''}})}),{all:()=>[{json:i}]});
