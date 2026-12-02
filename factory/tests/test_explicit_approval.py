@@ -58,6 +58,32 @@ for(const state of ['waiting-for-you','ready-for-approval']) {
 assert.ok(spec.body.includes('### Open questions\n- How should'));
 ''')
 
+    def test_same_second_withdrawal_orders_by_comment_id_in_manual_and_automatic_modes(self):
+        self.run_scenario(r'''
+const at = (c, ref) => ({...c, created_at: ref.created_at, updated_at: ref.created_at});
+const handoff = comment(111, '<!-- basic-a:handoff:100 -->\nHandoff');
+const startCommand = {...comment(112, 'factory start 100 manual-run factory/manual'), author_association: 'OWNER'};
+const base = [feedback, spec, approval, handoff];
+const withdrawal = id => at(comment(id, 'factory withdraw 100'), approval);
+for (const mode of ['false', 'true']) {
+  for (const state of ['approved', 'ready-for-approval']) {
+    const i = clone(issue); i.labels[1].name = 'factory:' + state;
+    i.automatic_start_enabled = mode; i.runner_url = 'http://127.0.0.1:8081';
+    const extra = mode === 'false' ? [startCommand] : [];
+    // Same second, higher comment ID: later than the approval, so it withdraws it and nothing starts.
+    const later = check([...base, withdrawal(120), ...extra], i);
+    assert.equal(later.length, 1, mode + state);
+    assert.equal(later[0].json.action, 'withdraw', mode + state);
+    assert.ok(later[0].json.labels.includes('factory:waiting-for-you'), mode + state);
+    // Same second, lower comment ID: earlier than the approval, so it cannot withdraw it.
+    const earlier = check([...base, withdrawal(105), ...extra], i);
+    if (state === 'approved') {
+      assert.equal(earlier[0].json.action, mode === 'true' ? 'auto_start' : 'start', mode);
+    }
+  }
+}
+''')
+
     def test_receipt_wrong_id_outdated_and_future_approval_are_rejected(self):
         self.run_scenario(r'''
 const receipt=comment(99,'<!-- basic-a:feedback-receipt -->\n<!-- basic-a:feedback:90 -->');
