@@ -12,7 +12,7 @@ Before implementation, read-only GitHub verification confirmed:
 
 ## Observed checks
 
-PASS: **40 existing factory tests and 10 new runner test groups**, including their boundary/security subcases. The new tests start the real HTTP service, a synthetic GitHub HTTP dependency, real temporary Git repositories/worktrees, and controlled Python subprocesses. No AI tokens or real GitHub writes are used.
+PASS: **54 tests: 40 existing factory tests and 14 runner tests**, including their boundary/security subcases. The new tests start the real HTTP service, a synthetic GitHub HTTP dependency, real temporary Git repositories/worktrees, and controlled Python subprocesses. No AI tokens or real GitHub writes are used.
 
 ```sh
 python3 -m unittest discover -s factory/tests -v
@@ -20,7 +20,7 @@ python3 -m unittest discover -s factory/runner/tests -v
 python3 -m factory.runner --help
 ```
 
-The host sandbox initially blocked loopback listeners, so the HTTP integration suite was run with the approved host permission. An initial cleanup failure exposed a macOS process-group ordering issue: the exited leader must be reaped before the final group signal. The final timeout and interruption tests pass after that correction, including a TERM-resistant child in a separate session. No failing, skipped, or mocked-away required cleanup check is counted as passing.
+The host sandbox initially blocked loopback listeners, so the HTTP integration suite was run with the approved host permission. Review found that a detached (`setsid`) or reparented child could survive after the Codex leader exited, allowing overlapping tasks. This was reproduced: with the previous implementation the leader-exits-first regression test fails because the child is still alive. The corrected `processes.py` supervisor passes it, and also handles descendants forked during cleanup. Cleanup is verified before the next task is admitted; if it cannot be verified the run fails with `cleanup_failed` and the runner refuses further tasks (503) until an operator recovers it. Additional regression tests cover same-second approval withdrawal with a higher comment ID (403, no launch), unverifiable cleanup, and lease/database release after constructor failure. No failing, skipped, or mocked-away required cleanup check is counted as passing.
 
 | Criterion | Implemented behavior | Verification evidence |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ The host sandbox initially blocked loopback listeners, so the HTTP integration s
 | AC-07 | Default 1800-second deadline; terminate Codex and descendants and release the lock after successful cleanup. | `test_timeout_kills_separate_session_children_and_releases_execution_lock`: default checked; a 0.7 s test deadline kills a TERM-resistant separately-sessioned child, records timeout, then accepts/completes the next task. |
 | AC-08 | Structured invalid-request, missing-Codex, approval, subprocess, malformed-result and interruption outcomes; human questions stop. | Input/security/failure/interruption test groups cover actual HTTP statuses, missing executable, exit 7, malformed/oversized model output, graceful shutdown, simulated crash persistence and `waiting_for_human` without automatic response or retry. |
 | AC-09 | Bearer authentication, loopback-only service, strict request allowlist and fixed server-owned paths/commands. | `test_auth_input_and_path_validation_never_launches`: missing/wrong auth, commands/paths/branches/approval flags, malformed/oversized JSON, unsafe IDs, unsupported methods; wildcard binding and second runner on the same repository rejected. |
-| AC-10 | Automated behavior coverage using controlled subprocess fixtures. | All ten runner groups pass alongside all 40 pre-existing factory tests. No real model execution is used. |
+| AC-10 | Automated behavior coverage using controlled subprocess fixtures. | All 14 runner tests pass alongside all 40 pre-existing factory tests. No real model execution is used. |
 | AC-11 | Non-draft delivery PR targets main and closes Issue #24; human review/merge remain required. | Delivery PR metadata/body verification, branch `issue-24`, `Closes #24`. Runner has no GitHub write method, approval endpoint, merge operation or automatic PR creation. Human review and merge remain pending. |
 
 Authoritative feedback is implemented: unapproved or withdrawn specifications receive **HTTP 403**, no Codex starts, the execution lock is atomic, duplicate IDs do not execute twice, the normal deadline stays 1800 seconds, and all eleven original criteria are preserved when admitting a specification. An explicit valid human approval remains authoritative even if the draft repeats an answered open question.
@@ -52,6 +52,8 @@ The original uncommitted evidence files remain unedited and are excluded from th
 The Postman CLI status check failed locally with `SecItemCopyMatching failed -50`; no Postman setup or external workspace was introduced. The passing verification uses the Python HTTP/subprocess fixture suite instead.
 
 ## Practical limits
+
+Process supervision is a fail-closed census, **not a security containment boundary**. It supports macOS and Linux only (other platforms fail closed), and sees only processes owned by the runner's own user. A descendant is attributed through birth identity, ancestry or an inherited non-secret environment marker; a descendant that clears its environment *and* is reparented before being observed, or any unreadable/unattributed new process, is never killed and instead makes cleanup unverifiable, so admission stays closed. Cleanup can still miss a process that exits and is replaced between census scans only in the sense that it cannot be proven; PID reuse is guarded by birth time. Verified on macOS (Darwin) only; the Linux `/proc` path was not exercised here.
 
 The runner is not deployed by this PR. No authenticated live Codex/model run or live runner GitHub-credential check was performed. Dedicated runtime credentials and the documented unprivileged OS account are deployment prerequisites. No existing host credentials are copied. Complete GitHub histories are bounded consistently with Basic A; incomplete/unavailable evidence denies execution. Crash recovery intentionally requires human inspection rather than automatically retrying uncertain work. Collect Results, automated PR creation, broader Basic B orchestration, and Advanced features are outside this task.
 
