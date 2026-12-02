@@ -49,6 +49,18 @@
               "name": "excluded_issue_numbers",
               "value": "",
               "type": "string"
+            },
+            {
+              "id": "auto",
+              "name": "automatic_start_enabled",
+              "value": "false",
+              "type": "string"
+            },
+            {
+              "id": "runner",
+              "name": "runner_url",
+              "value": "http://host.docker.internal:8081",
+              "type": "string"
             }
           ]
         },
@@ -99,7 +111,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']); const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);})); const eligible=all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>['factory:waiting-for-you','factory:ready-for-approval','factory:approved','factory:building','factory:your-qa'].includes(x.name))); const active=eligible.filter(i=>(i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))); if(active.length>1)throw new Error('More than one Issue is active; stop and resolve the active task before proceeding.'); const approved=eligible.filter(i=>!excluded.has(Number(i.number))&&(i.labels||[]).some(x=>x.name==='factory:approved')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const ready=eligible.filter(i=>!excluded.has(Number(i.number))&&(i.labels||[]).some(x=>['factory:waiting-for-you','factory:ready-for-approval'].includes(x.name))).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const chosen=active.length?active.filter(i=>!excluded.has(Number(i.number))):approved.length?[approved[0]]:ready; return chosen.map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id)}}));"
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']); const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);})); const eligible=all.filter(i=>!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>['factory:waiting-for-you','factory:ready-for-approval','factory:approved','factory:building','factory:your-qa'].includes(x.name))); const active=eligible.filter(i=>(i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))); if(active.length>1)throw new Error('More than one Issue is active; stop and resolve the active task before proceeding.'); const approved=eligible.filter(i=>!excluded.has(Number(i.number))&&(i.labels||[]).some(x=>x.name==='factory:approved')).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const ready=eligible.filter(i=>!excluded.has(Number(i.number))&&(i.labels||[]).some(x=>['factory:waiting-for-you','factory:ready-for-approval'].includes(x.name))).sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)); const chosen=active.length?active.filter(i=>!excluded.has(Number(i.number))):approved.length?[approved[0]]:ready; return chosen.map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id),automatic_start_enabled:String(c.automatic_start_enabled||'false'),runner_url:String(c.runner_url||'')}}));"
       },
       "id": "st-candidates",
       "name": "Select candidates",
@@ -151,7 +163,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const candidates=$('Select candidates').all().map(x=>x.json); const responses=$input.all(); const rows=responses.map(r=>{const ix=r.pairedItem?.item??0;return {issue:candidates[ix],response:r.json,comments:Array.isArray(r.json.body)?r.json.body:[]};}).filter(x=>x.issue); const isSpec=c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->'); const byTime=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at);\n// A receipt is not a specification. Choose the latest spec marker first, then\n// validate it; never fall back to an older valid draft when the latest is invalid.\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst feedbackText=c=>c.body.replace(/^factory feedback(?:\\r?\\n|[ \\t])+/, '');\nfunction validCurrentSpec(spec,i,cs){\n  if(!trusted(spec,i))return false;\n  const body=String(i.body||''),text=String(spec.body||'');\n  if(!body.trim()||body.length>12000||text.length>60000||!/^<!-- basic-a:spec -->\\n## Refinement draft: [^\\r\\n]+\\n/.test(text))return false;\n  const sourceHeading='## Original Issue requirements (authoritative; preserved verbatim)\\n\\n';\n  const feedbackHeading='\\n\\n## Product Owner feedback (authoritative)\\n\\n';\n  const guidanceHeading='\\n\\n## AI refinement and verification guidance\\n\\n';\n  const sourceAt=text.indexOf(sourceHeading);\n  if(sourceAt<0||!text.slice(sourceAt).startsWith(sourceHeading+body+feedbackHeading))return false;\n  const feedbackAt=sourceAt+sourceHeading.length+body.length+feedbackHeading.length;\n  const guidanceAt=text.indexOf(guidanceHeading,feedbackAt);\n  if(guidanceAt<0)return false;\n  const feedback=cs.filter(c=>trusted(c,i)&&/^factory feedback(?:\\r?\\n|[ \\t])+\\S[\\s\\S]*$/.test(String(c.body||''))&&Date.parse(c.created_at)>=Date.parse(i.created_at)).sort((a,b)=>a.id-b.id);\n  // A receipt records an attempt only. Feedback is processed for approval only\n  // once it has been incorporated into this actual specification revision.\n  if(feedback.some(c=>Date.parse(c.created_at)>Date.parse(spec.created_at)||c.id>=spec.id))return false;\n  const expectedFeedback=feedback.map(c=>'Feedback comment '+c.id+':\\n'+feedbackText(c)).join('\\n\\n')||'None';\n  if(text.slice(feedbackAt,guidanceAt)!==expectedFeedback)return false;\n  const match=body.match(/^#{2,3}[ \\t]+Acceptance criteria[ \\t]*\\r?\\n([\\s\\S]*?)(?=^#{1,6}[ \\t]+|(?![\\s\\S]))/im);\n  if(!match)return false;\n  const section=match[1].trim(),starts=[...section.matchAll(/^[ \\t]*(?:\\d+[.)]|[-*])[ \\t]+\\S/gm)];\n  if(!starts.length||starts.length>12||section.slice(0,starts[0].index).trim())return false;\n  const criteria=starts.map((m,n)=>({id:'AC-'+String(n+1).padStart(2,'0'),original:section.slice(m.index,starts[n+1]?.index??section.length).trimEnd()}));\n  const guidance=text.slice(guidanceAt+guidanceHeading.length);\n  for(const heading of ['User benefit','Scope','Exclusions','Assumptions','Dependencies','Edge cases'])if(!guidance.includes('### '+heading+'\\n- '))return false;\n  const verificationHeading='### Verification of original acceptance criteria\\n',questionsHeading='\\n### Open questions\\n';\n  const verificationAt=guidance.indexOf(verificationHeading),questionsAt=guidance.indexOf(questionsHeading,verificationAt);\n  if(verificationAt<0||questionsAt<0||!guidance.slice(questionsAt+questionsHeading.length).trim())return false;\n  const blocks=guidance.slice(verificationAt+verificationHeading.length,questionsAt).trim().split(/\\n(?=\\*\\*AC-\\d{2}\\*\\*\\n)/);\n  if(blocks.length!==criteria.length)return false;\n  return blocks.every((block,n)=>{const m=block.trimEnd().match(/^\\*\\*(AC-\\d{2})\\*\\*\\n([\\s\\S]*)\\n\\nVerify: ([^\\r\\n]+)$/);return m&&m[1]===criteria[n].id&&m[2]===criteria[n].original&&m[3].trim().length>0&&m[3].length<=500;});\n}\nconst plans=[]; for(const row of rows){const i=row.issue,cs=row.comments,life=(i.labels||[]).map(x=>x.name).find(x=>x.startsWith('factory:')); if(!['factory:waiting-for-you','factory:ready-for-approval','factory:approved'].includes(life))continue; if(row.response.statusCode!==200||!Array.isArray(row.response.body)||cs.length>=100||/rel=\"next\"/i.test(String(row.response.headers?.link||row.response.headers?.Link||'')))continue; const specs=cs.filter(isSpec).sort(byTime); const spec=specs[specs.length-1]; if(!spec||!validCurrentSpec(spec,i,cs))continue; const sid=String(spec.id); const approvals=cs.filter(c=>c.body?.trim()==='factory approve '+sid&&trusted(c,i)&&c.id>spec.id&&Date.parse(c.created_at)>=Date.parse(spec.created_at)).sort(byTime); const approval=approvals[approvals.length-1]; const withdrawn=cs.some(c=>c.body?.trim()==='factory withdraw '+sid&&String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&Date.parse(c.created_at)>(approval?Date.parse(approval.created_at):Date.parse(spec.created_at))); const handoffMarker='<!-- basic-a:handoff:'+sid+' -->'; const handoffComment=cs.find(c=>String(c.body||'').includes(handoffMarker)); const hasHandoff=!!handoffComment; let action=null,target=life,body=''; if(withdrawn&&(life==='factory:approved'||life==='factory:ready-for-approval')){action='withdraw';target='factory:waiting-for-you';body='Approval was withdrawn by the Product Owner. No task was started. Add feedback and move the Issue to factory:ideas to refine again.';} else if(!withdrawn&&approval&&['factory:waiting-for-you','factory:ready-for-approval'].includes(life)){action='approve';target='factory:approved';if(!hasHandoff)body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else if(approval&&life==='factory:approved'){if(!hasHandoff){action='handoff';body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else {const starts=cs.map(c=>({c,m:String(c.body||'').trim().match(new RegExp('^factory start '+sid+' ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$'))})).filter(x=>x.m&&x.c.user?.type==='User'&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)&&x.c.created_at===x.c.updated_at&&handoffComment&&Date.parse(x.c.created_at)>Date.parse(handoffComment.created_at)).sort((a,b)=>Date.parse(a.c.created_at)-Date.parse(b.c.created_at));const start=starts[starts.length-1];if(start){const marker='<!-- basic-a:start:'+sid+':'+start.m[1]+' -->';if(!cs.some(c=>String(c.body||'').includes(marker))){action='start';target='factory:building';body=marker+'\\n## Manual execution started\\nRun ID: '+start.m[1]+'\\nBranch: '+start.m[2]+'\\nSpecification comment: '+spec.html_url+'\\nProduct Owner approval: '+approval.html_url+'\\nCodex is started separately by the human operator.';}}}} if(action){const labels=[...new Set([...(i.labels||[]).map(x=>x.name).filter(x=>!x.startsWith('factory:')),target])];plans.push({json:{owner:i.owner,repo:i.repo,number:i.number,action,comment_body:body,labels,should_update:target!==life,issue_id:i.id,created_at:i.created_at}});}} plans.sort((a,b)=>Date.parse(a.json.created_at)-Date.parse(b.json.created_at)); if(plans.length)return [plans[0]]; return [];"
+        "jsCode": "const candidates=$('Select candidates').all().map(x=>x.json); const responses=$input.all(); const rows=responses.map(r=>{const ix=r.pairedItem?.item??0;return {issue:candidates[ix],response:r.json,comments:Array.isArray(r.json.body)?r.json.body:[]};}).filter(x=>x.issue); const isSpec=c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->'); const byTime=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id;\n// A receipt is not a specification. Choose the latest spec marker first, then\n// validate it; never fall back to an older valid draft when the latest is invalid.\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst feedbackText=c=>c.body.replace(/^factory feedback(?:\\r?\\n|[ \\t])+/, '');\nfunction validCurrentSpec(spec,i,cs){\n  if(!trusted(spec,i))return false;\n  const body=String(i.body||''),text=String(spec.body||'');\n  if(!body.trim()||body.length>12000||text.length>60000||!/^<!-- basic-a:spec -->\\n## Refinement draft: [^\\r\\n]+\\n/.test(text))return false;\n  const sourceHeading='## Original Issue requirements (authoritative; preserved verbatim)\\n\\n';\n  const feedbackHeading='\\n\\n## Product Owner feedback (authoritative)\\n\\n';\n  const guidanceHeading='\\n\\n## AI refinement and verification guidance\\n\\n';\n  const sourceAt=text.indexOf(sourceHeading);\n  if(sourceAt<0||!text.slice(sourceAt).startsWith(sourceHeading+body+feedbackHeading))return false;\n  const feedbackAt=sourceAt+sourceHeading.length+body.length+feedbackHeading.length;\n  const guidanceAt=text.indexOf(guidanceHeading,feedbackAt);\n  if(guidanceAt<0)return false;\n  const feedback=cs.filter(c=>trusted(c,i)&&/^factory feedback(?:\\r?\\n|[ \\t])+\\S[\\s\\S]*$/.test(String(c.body||''))&&Date.parse(c.created_at)>=Date.parse(i.created_at)).sort((a,b)=>a.id-b.id);\n  // A receipt records an attempt only. Feedback is processed for approval only\n  // once it has been incorporated into this actual specification revision.\n  if(feedback.some(c=>Date.parse(c.created_at)>Date.parse(spec.created_at)||c.id>=spec.id))return false;\n  const expectedFeedback=feedback.map(c=>'Feedback comment '+c.id+':\\n'+feedbackText(c)).join('\\n\\n')||'None';\n  if(text.slice(feedbackAt,guidanceAt)!==expectedFeedback)return false;\n  const match=body.match(/^#{2,3}[ \\t]+Acceptance criteria[ \\t]*\\r?\\n([\\s\\S]*?)(?=^#{1,6}[ \\t]+|(?![\\s\\S]))/im);\n  if(!match)return false;\n  const section=match[1].trim(),starts=[...section.matchAll(/^[ \\t]*(?:\\d+[.)]|[-*])[ \\t]+\\S/gm)];\n  if(!starts.length||starts.length>12||section.slice(0,starts[0].index).trim())return false;\n  const criteria=starts.map((m,n)=>({id:'AC-'+String(n+1).padStart(2,'0'),original:section.slice(m.index,starts[n+1]?.index??section.length).trimEnd()}));\n  const guidance=text.slice(guidanceAt+guidanceHeading.length);\n  for(const heading of ['User benefit','Scope','Exclusions','Assumptions','Dependencies','Edge cases'])if(!guidance.includes('### '+heading+'\\n- '))return false;\n  const verificationHeading='### Verification of original acceptance criteria\\n',questionsHeading='\\n### Open questions\\n';\n  const verificationAt=guidance.indexOf(verificationHeading),questionsAt=guidance.indexOf(questionsHeading,verificationAt);\n  if(verificationAt<0||questionsAt<0||!guidance.slice(questionsAt+questionsHeading.length).trim())return false;\n  const blocks=guidance.slice(verificationAt+verificationHeading.length,questionsAt).trim().split(/\\n(?=\\*\\*AC-\\d{2}\\*\\*\\n)/);\n  if(blocks.length!==criteria.length)return false;\n  return blocks.every((block,n)=>{const m=block.trimEnd().match(/^\\*\\*(AC-\\d{2})\\*\\*\\n([\\s\\S]*)\\n\\nVerify: ([^\\r\\n]+)$/);return m&&m[1]===criteria[n].id&&m[2]===criteria[n].original&&m[3].trim().length>0&&m[3].length<=500;});\n}\nconst plans=[]; for(const row of rows){const i=row.issue,cs=row.comments,life=(i.labels||[]).map(x=>x.name).find(x=>x.startsWith('factory:')); if(!['factory:waiting-for-you','factory:ready-for-approval','factory:approved'].includes(life))continue; if(row.response.statusCode!==200||!Array.isArray(row.response.body)||cs.length>=100||/rel=\"next\"/i.test(String(row.response.headers?.link||row.response.headers?.Link||'')))continue; const specs=cs.filter(isSpec).sort(byTime); const spec=specs[specs.length-1]; if(!spec||!validCurrentSpec(spec,i,cs))continue; const sid=String(spec.id); const approvals=cs.filter(c=>c.body?.trim()==='factory approve '+sid&&trusted(c,i)&&c.id>spec.id&&Date.parse(c.created_at)>=Date.parse(spec.created_at)).sort(byTime); const approval=approvals[approvals.length-1]; const withdrawn=cs.some(c=>c.body?.trim()==='factory withdraw '+sid&&String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&Date.parse(c.created_at)>(approval?Date.parse(approval.created_at):Date.parse(spec.created_at))); const handoffMarker='<!-- basic-a:handoff:'+sid+' -->'; const handoffComment=cs.find(c=>String(c.body||'').includes(handoffMarker)); const hasHandoff=!!handoffComment; let action=null,target=life,body='',extra={}; if(withdrawn&&(life==='factory:approved'||life==='factory:ready-for-approval')){action='withdraw';target='factory:waiting-for-you';body='Approval was withdrawn by the Product Owner. No task was started. Add feedback and move the Issue to factory:ideas to refine again.';} else if(!withdrawn&&approval&&['factory:waiting-for-you','factory:ready-for-approval'].includes(life)){action='approve';target='factory:approved';if(!hasHandoff)body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else if(approval&&life==='factory:approved'){if(!hasHandoff){action='handoff';body=handoffMarker+'\\n## Approved task handoff\\nIssue: #'+i.number+'\\nCurrent specification comment: '+spec.html_url+'\\nApproved by Product Owner comment: '+approval.html_url+'\\n\\n'+String(spec.body||'')+'\\n\\nTo record the manual Codex start, comment: `factory start '+sid+' <run-id> <feature-branch>`. This workflow never launches Codex.';} else if(i.automatic_start_enabled==='true'){\n  // Explicitly enabled automatic mode: manual start commands are ignored so one task cannot start twice.\n  const run='issue-'+i.number+'-'+approval.id,branch='factory/'+run,intentMarker='<!-- basic-a:run-intent:'+sid+':'+run+' -->',startMarker='<!-- basic-a:start:'+sid+':'+run+' -->';\n  const recorded=(m,extra)=>cs.some(c=>String(c.body||'').startsWith(m)&&trusted(c,i)&&(!extra||String(c.body).includes(extra))&&handoffComment&&Date.parse(c.created_at)>=Date.parse(handoffComment.created_at));\n  const hasIntent=recorded(intentMarker),hasStart=recorded(startMarker,'\\nExecution: automatic runner\\n');\n  if(hasStart){action='finish_start';target='factory:building';}\n  else if(/^https?:\\/\\/[^\\s\\/?#@]+$/.test(i.runner_url.replace(/\\/+$/,''))){action='auto_start';\n    extra={run_id:run,branch,runner_url:i.runner_url.replace(/\\/+$/,''),has_intent:hasIntent,spec_comment_id:spec.id,approval_comment_id:approval.id,\n    intent_body:intentMarker+'\\n## Automatic execution requested\\nRun ID: '+run+'\\nBranch: '+branch+'\\nSpecification comment: '+spec.html_url+'\\nProduct Owner approval: '+approval.html_url+'\\nThe run ID is recorded before the runner request and reused until admission is confirmed.',\n    start_body:startMarker+'\\n## Automatic execution started\\nRun ID: '+run+'\\nBranch: '+branch+'\\nExecution: automatic runner\\nRunner admission: HTTP 202\\nSpecification comment: '+spec.html_url+'\\nProduct Owner approval: '+approval.html_url+'\\nCodex is executed by the authenticated Python HTTP Runner.',\n    building_labels:[...new Set([...(i.labels||[]).map(x=>x.name).filter(x=>!x.startsWith('factory:')),'factory:building'])]};}\n} else {const starts=cs.map(c=>({c,m:String(c.body||'').trim().match(new RegExp('^factory start '+sid+' ([A-Za-z0-9._-]{1,64}) ([A-Za-z0-9._/-]{1,100})$'))})).filter(x=>x.m&&x.c.user?.type==='User'&&['OWNER','MEMBER','COLLABORATOR'].includes(x.c.author_association)&&x.c.created_at===x.c.updated_at&&handoffComment&&Date.parse(x.c.created_at)>Date.parse(handoffComment.created_at)).sort((a,b)=>Date.parse(a.c.created_at)-Date.parse(b.c.created_at));const start=starts[starts.length-1];if(start){const marker='<!-- basic-a:start:'+sid+':'+start.m[1]+' -->';if(!cs.some(c=>String(c.body||'').includes(marker))){action='start';target='factory:building';body=marker+'\\n## Manual execution started\\nRun ID: '+start.m[1]+'\\nBranch: '+start.m[2]+'\\nSpecification comment: '+spec.html_url+'\\nProduct Owner approval: '+approval.html_url+'\\nCodex is started separately by the human operator.';}}}} if(action){const labels=[...new Set([...(i.labels||[]).map(x=>x.name).filter(x=>!x.startsWith('factory:')),target])];plans.push({json:{owner:i.owner,repo:i.repo,number:i.number,action,comment_body:body,labels,should_update:target!==life,issue_id:i.id,created_at:i.created_at,...extra}});}} plans.sort((a,b)=>Date.parse(a.json.created_at)-Date.parse(b.json.created_at)); if(plans.length)return [plans[0]]; return [];"
       },
       "id": "st-process",
       "name": "Verify current approval and choose one task",
@@ -309,6 +321,251 @@
         2180,
         360
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-auto",
+              "leftValue": "={{$json.action}}",
+              "rightValue": "auto_start",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "st-auto",
+      "name": "Automatic start?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-intent",
+              "leftValue": "={{$json.has_intent}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "st-intent-q",
+      "name": "Run ID already recorded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1740,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/comments'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {body: $('Verify current approval and choose one task').item.json.intent_body} }}"
+      },
+      "id": "st-intent",
+      "name": "Record run ID before submission",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1960,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$('Verify current approval and choose one task').first().json.runner_url+'/tasks'}}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {run_id: $('Verify current approval and choose one task').first().json.run_id, issue_number: $('Verify current approval and choose one task').first().json.number, spec_comment_id: $('Verify current approval and choose one task').first().json.spec_comment_id, approval_comment_id: $('Verify current approval and choose one task').first().json.approval_comment_id} }}"
+      },
+      "id": "st-submit",
+      "name": "Submit to runner",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        700
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plan=$('Verify current approval and choose one task').first().json,r=$input.first()?.json||{};\n// Only a validated HTTP 202 for this run ID confirms admission. Every other outcome leaves the Issue Approved\n// and fails this execution; the next poll reuses the same recorded run ID.\nif(r.error!==undefined||typeof r.statusCode!=='number')throw new Error('Runner admission unconfirmed (connection failure or no response); Issue not moved to Building; same run ID will be retried');\nif(r.statusCode===202&&r.body&&r.body.run_id===plan.run_id&&typeof r.body.status==='string')return [{json:plan}];\nconst code=r.body&&r.body.error&&typeof r.body.error.code==='string'?r.body.error.code.slice(0,64):'unknown';\nconst meaning={403:'approval rejected by the runner; task not started',409:'runner busy or run ID conflict; task not started',503:'runner unavailable or requires recovery; task not started'}[r.statusCode]||'unexpected runner response; admission unconfirmed';\nthrow new Error('Runner returned HTTP '+r.statusCode+' ('+code+'): '+meaning+'. Issue not moved to Building');"
+      },
+      "id": "st-interpret",
+      "name": "Confirm runner admission",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/comments'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {body: $('Verify current approval and choose one task').first().json.start_body} }}"
+      },
+      "id": "st-start-record",
+      "name": "Record automatic start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{'https://api.github.com/repos/'+$('Verify current approval and choose one task').item.json.owner+'/'+$('Verify current approval and choose one task').item.json.repo+'/issues/'+$('Verify current approval and choose one task').item.json.number+'/labels'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: $('Verify current approval and choose one task').first().json.building_labels} }}"
+      },
+      "id": "st-building",
+      "name": "Set Building state after admission",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2840,
+        700
+      ]
     }
   ],
   "connections": {
@@ -413,6 +670,85 @@
         [
           {
             "node": "Needs an Issue record?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Automatic start?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Automatic start?": {
+      "main": [
+        [
+          {
+            "node": "Run ID already recorded?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Run ID already recorded?": {
+      "main": [
+        [
+          {
+            "node": "Submit to runner",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record run ID before submission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record run ID before submission": {
+      "main": [
+        [
+          {
+            "node": "Submit to runner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit to runner": {
+      "main": [
+        [
+          {
+            "node": "Confirm runner admission",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm runner admission": {
+      "main": [
+        [
+          {
+            "node": "Record automatic start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record automatic start": {
+      "main": [
+        [
+          {
+            "node": "Set Building state after admission",
             "type": "main",
             "index": 0
           }
