@@ -72,7 +72,7 @@ const server = http.createServer(async (req, res) => {
     assert.ok(url.pathname.startsWith('/repos/fixture/test/'), 'Only fixture GitHub routes are allowed');
     if (req.method === 'GET' && url.pathname.endsWith('/issues')) {
       const excluded = {...state.issue, number:19};
-      return send(200, [excluded, state.issue]);
+      return send(200, [state.blockingIssue||excluded, state.issue]);
     }
     if(req.method==='GET' && url.pathname.endsWith('/issues/4242'))return send(200,state.issue);
     assert.ok(url.pathname.includes('/issues/4242/'), 'Excluded Issues cannot receive HTTP writes');
@@ -121,8 +121,67 @@ async function execute(name, allowFailure = false) {
   return result;
 }
 function specs() {return state.comments.filter(c=>c.body.startsWith('<!-- basic-a:spec -->'));}
+async function approvalScenarios() {
+  const renderer=new Function('$','$json',originals['refine-task'].nodes.find(n=>n.name==='Validate and render specification').parameters.jsCode);
+  function seed(label='factory:waiting-for-you') {
+    reset(label);state.comments=[];
+    const context={...state.issue,model:'fixture',original_body:originalBody,feedback_text:'',
+      original_criteria:[...originalBody.matchAll(/^\d+\. .+$/gm)].map((m,n)=>({id:'AC-'+String(n+1).padStart(2,'0'),original:m[0]}))};
+    const d=draft();d.open_questions=['How should an unapproved specification be handled?'];
+    const spec=comment(renderer(()=>({item:{json:{issue:context}}}),{response:JSON.stringify(d)}).json.body);
+    state.comments.push(spec);return spec;
+  }
+  async function noWrites(reason) {
+    const before=state.writes.length;await execute('start-task');
+    assert.equal(state.writes.length,before,reason);
+  }
+  let spec=seed();
+  await noWrites('A valid Waiting specification with questions is never automatically approved');
+  const receipt=comment('<!-- basic-a:feedback-receipt -->\n<!-- basic-a:feedback:1 -->');state.comments.push(receipt);
+  state.comments.push(comment('factory approve '+receipt.id));
+  await noWrites('Approving a receipt must not approve a specification');
+  state.comments.push(comment('factory approve '+spec.id));await execute('start-task');
+  assert.ok(state.issue.labels.some(x=>x.name==='factory:approved'),'Explicit Waiting approval must succeed despite open questions');
+  await noWrites('Repeated polling must not duplicate the handoff');
+  console.log('PASS: Waiting approval, receipt rejection, and idempotent handoff');
+  spec=seed('factory:ready-for-approval');state.comments.push(comment('factory approve '+spec.id));
+  await execute('start-task');assert.ok(state.issue.labels.some(x=>x.name==='factory:approved'));
+  // Each negative case uses fresh, valid rendered requirements and one mutation.
+  for(const kind of ['wrong-owner','bot','app','edited-approval','edited-spec','incomplete-spec']) {
+    spec=seed();const a=comment('factory approve '+spec.id);state.comments.push(a);
+    if(kind==='wrong-owner')a.user={id:99,type:'User'};
+    if(kind==='bot')a.user={id:42,type:'Bot'};
+    if(kind==='app')a.performed_via_github_app={id:7};
+    if(kind==='edited-approval')a.updated_at=clock();
+    if(kind==='edited-spec')spec.updated_at=clock();
+    if(kind==='incomplete-spec')spec.body=spec.body.replace('**AC-11**','**AC-10**');
+    await noWrites(kind+' must be rejected');
+  }
+  console.log('PASS: Ready approval and identity, edit, and invalid-draft rejections');
+  spec=seed();state.comments.push(comment('factory approve '+spec.id));
+  const pending=comment('factory feedback\nClarify the failure recovery behavior.');state.comments.push(pending);
+  await noWrites('New feedback blocks approval');
+  state.comments.push(comment('<!-- basic-a:feedback-receipt -->\n<!-- basic-a:feedback:'+pending.id+' -->'));
+  await noWrites('A receipt without incorporation must still block approval');
+  spec=seed();state.comments.push(comment('factory approve '+spec.id));
+  const revised=comment(spec.body);state.comments.push(revised);
+  await noWrites('Old approval cannot approve a revision');
+  state.comments.push(comment('factory approve '+revised.id));await execute('start-task');
+  assert.ok(state.issue.labels.some(x=>x.name==='factory:approved'));
+  spec=seed();state.comments.push(comment('factory approve '+spec.id));state.issue.number=19;
+  await noWrites('Existing Issue exclusions still apply');
+  spec=seed();state.comments.push(comment('factory approve '+spec.id));
+  state.blockingIssue={...state.issue,number:19,labels:[{name:'factory:building'}]};
+  await noWrites('An excluded active task still blocks another task');
+  console.log(JSON.stringify({status:'PASS',engine:'n8n actual execution',mode:'explicit-approval',
+    checks:['Waiting with open questions','Ready','no automatic approval','receipt rejection','exact latest ID',
+      'fresh approval after revision','edited comments','invalid drafts','verified owner','unprocessed feedback',
+      'receipts without incorporation','idempotent handoff','Issue exclusions','one active task'],
+    productionAccess:false,realGitHubWrites:0,realCodexExecutions:0}));
+}
 (async () => {
   await new Promise(resolve=>server.listen(18088,'127.0.0.1',resolve));
+  if(process.argv.includes('--approval')){await approvalScenarios();return;}
   reset();const f=addFeedback();
   const firstExecution=await execute('refine-task');
   if(modelCalls!==1)console.error(firstExecution.output.slice(-12000));

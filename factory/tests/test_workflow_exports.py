@@ -132,14 +132,21 @@ const user = {id: 42, type: 'User'};
 const comment = (id, body, time) => ({id, body, user,
     author_association: 'OWNER', created_at: time, updated_at: time,
     html_url: 'https://example.test/comments/' + id});
-const spec = comment(100, '<!-- basic-a:spec -->\nExact specification', '2026-01-01T00:00:00Z');
+const taskBody='### Acceptance criteria\n1. Exact specification';
+const render=new Function('$','$json',RENDER);
+const renderContext={issue:{number:1,owner:'test',repo:'test',model:'fixture',original_body:taskBody,
+ original_criteria:[{id:'AC-01',original:'1. Exact specification'}],feedback_text:'',labels:[]}};
+const draft={title:'Exact specification',user_benefit:'Test handoff',scope:['Exact content'],exclusions:[],
+ assumptions:[],dependencies:[],edge_cases:[],open_questions:[],
+ acceptance_criteria:[{id:'AC-01',verification_method:'Exact content comparison'}]};
+const spec = comment(100, render(()=>({item:{json:renderContext}}),{response:JSON.stringify(draft)}).json.body, '2026-01-01T00:00:00Z');
 const approval = comment(101, 'factory approve 100', '2026-01-01T00:01:00Z');
 const issue = {id: 1, number: 1, owner: 'test', repo: 'test',
-    product_owner_id: '42', created_at: '2026-01-01T00:00:00Z',
+    body:taskBody, product_owner_id: '42', created_at: '2026-01-01T00:00:00Z',
     labels: [{name: 'factory:ready-for-approval'}]};
 const comments = [spec, approval];
 const run = () => verify(() => ({all: () => [{json: issue}]}),
-    {all: () => [{json: {body: comments}}]});
+    {all: () => [{json: {statusCode:200,body: comments,headers:{}}}]});
 let rows = run();
 assert.equal(rows[0].json.action, 'approve');
 assert.deepEqual(rows[0].json.labels, ['factory:approved']);
@@ -153,7 +160,9 @@ assert.deepEqual(rows[0].json.labels, ['factory:building']);
 comments.push(comment(104, rows[0].json.comment_body, '2026-01-01T00:04:00Z'));
 issue.labels = [{name: 'factory:building'}];
 assert.deepEqual(run(), [], 'polling must not duplicate the start');
-""".replace("SOURCE", json.dumps(source))
+""".replace("SOURCE", json.dumps(source)).replace("RENDER", json.dumps(next(
+            n['parameters']['jsCode'] for n in json.loads((WORKFLOWS / 'refine-task.json').read_text())['nodes']
+            if n['name'] == 'Validate and render specification')))
         result = subprocess.run(["node", "-e", harness], text=True,
                                 capture_output=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
