@@ -9,7 +9,8 @@ import json
 import os
 from pathlib import Path
 import re
-import signal
+import shutil
+import sys
 import sqlite3
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ import time
 from urllib.parse import urlsplit
 
 from .approval import ApprovalError, GitHubApproval
+from .processes import Supervisor, MARKER
 
 ACTIVE = {'queued', 'running'}
 RUN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
@@ -112,23 +114,32 @@ class Runner:
         except OSError:
             os.close(self._lease)
             raise ValueError('Another runner owns this repository') from None
-        self.recovery_required = bool(os.read(self._lease, 4096))
-        for directory in [c.state_dir, c.work_root]:
-            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.chmod(directory, 0o700)
-        self.db = sqlite3.connect(c.state_dir / 'runs.sqlite', check_same_thread=False)
-        os.chmod(c.state_dir / 'runs.sqlite', 0o600)
-        self.db.execute('CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, data TEXT NOT NULL)')
-        self.db.commit()
-        for run, fingerprint, data in self.db.execute('SELECT id,fingerprint,data FROM runs').fetchall():
-            job = json.loads(data)
-            if job['status'] in ACTIVE:
-                self.recovery_required = True
-                job.update(status='interrupted', finished_at=now(),
-                           error={'code': 'interrupted', 'message': 'Previous execution interrupted; operator recovery required'})
-                self._save(job, fingerprint)
-        self.approvals = GitHubApproval(c.repository, c.owner_id, c.github_token,
-                                        c.github_api_url, c.excluded_issues)
+        self.db = None
+        try:
+            self.recovery_required = bool(os.read(self._lease, 4096))
+            for directory in [c.state_dir, c.work_root]:
+                directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+                os.chmod(directory, 0o700)
+            self.db = sqlite3.connect(c.state_dir / 'runs.sqlite', check_same_thread=False)
+            os.chmod(c.state_dir / 'runs.sqlite', 0o600)
+            self.db.execute('CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, data TEXT NOT NULL)')
+            self.db.commit()
+            for run, fingerprint, data in self.db.execute('SELECT id,fingerprint,data FROM runs').fetchall():
+                job = json.loads(data)
+                if job['status'] in ACTIVE:
+                    self.recovery_required = True
+                    job.update(status='interrupted', finished_at=now(),
+                               error={'code': 'interrupted', 'message': 'Previous execution interrupted; operator recovery required'})
+                    self._save(job, fingerprint)
+            self.approvals = GitHubApproval(c.repository, c.owner_id, c.github_token,
+                                            c.github_api_url, c.excluded_issues)
+        except BaseException:
+            if self.db is not None:
+                self.db.close()
+            fcntl.flock(self._lease, fcntl.LOCK_UN)
+            os.close(self._lease)
+            self._closed = True
+            raise
 
     def _git(self, directory, *arguments):
         try:
@@ -223,51 +234,12 @@ class Runner:
                 self._busy = None
             raise
 
-    @staticmethod
-    def _descendants(pid):
-        try:
-            output = subprocess.run(['ps', '-axo', 'pid=,ppid='], capture_output=True,
-                                    timeout=2, check=True).stdout.decode()
-            rows = [tuple(map(int, row.split())) for row in output.splitlines() if row.strip()]
-            found, parents = set(), {pid}
-            while parents:
-                children = {p for p, parent in rows if parent in parents} - found
-                found.update(children)
-                parents = children
-            return found
-        except (OSError, ValueError, subprocess.SubprocessError):
-            raise RuntimeError('Cannot inspect descendant processes') from None
-
-    def _terminate(self, process):
-        discovery_failed = False
-        try:
-            children = self._descendants(process.pid)
-        except RuntimeError:
-            children, discovery_failed = set(), True
-        def send(sig):
-            for pid in children:
-                try:
-                    os.kill(pid, sig)
-                except ProcessLookupError:
-                    pass
-            try:
-                os.killpg(process.pid, sig)
-            except ProcessLookupError:
-                pass
-        send(signal.SIGTERM)
-        if children or process.poll() is None:
-            time.sleep(self.config.kill_grace_seconds)
-        process.poll()  # Reap a leader that exited on TERM before signaling its remaining group.
-        send(signal.SIGKILL)  # Also reap children if their parent exited on TERM first.
-        process.wait(timeout=5)
-        if discovery_failed:
-            raise RuntimeError('Descendant cleanup could not be verified')
-
     def _execute(self, request, task):
         run_id = request['run_id']
         job = self.get(run_id)
         process = None
         process_cleaned = False
+        supervisor = None
         base = None
         deadline = time.monotonic() + self.config.timeout_seconds
         outcome, error = 'failed', None
@@ -297,9 +269,10 @@ class Runner:
                 codex_home.mkdir(parents=True, mode=0o700)
                 schema, result = runtime / 'schema.json', runtime / 'result.json'
                 schema.write_text(json.dumps(SCHEMA))
+                supervisor = Supervisor()
                 env = {**self.base_env, 'HOME': str(home), 'CODEX_HOME': str(codex_home),
-                       'CODEX_API_KEY': self.config.codex_api_key}
-                shell_env = '{PATH = ' + json.dumps(self.base_env['PATH']) + ', HOME = ' + json.dumps(str(home)) + '}'
+                       'CODEX_API_KEY': self.config.codex_api_key, MARKER: supervisor.token}
+                shell_env = '{PATH = ' + json.dumps(self.base_env['PATH']) + ', HOME = ' + json.dumps(str(home)) + ', ' + MARKER + ' = ' + json.dumps(supervisor.token) + '}'
                 command = [*self.config.codex_command, 'exec', '--ignore-user-config', '--ephemeral',
                            '--sandbox', 'workspace-write', '-c', 'approval_policy="never"',
                            '-c', 'shell_environment_policy.inherit="none"',
@@ -313,11 +286,23 @@ class Runner:
                           'If a human decision is needed, stop and return status needs_input with a question. '
                           'Never answer human questions automatically. Return the required JSON result.\n\n'
                           + task.specification).encode()
-                process = subprocess.Popen(command, cwd=worktree, env=env, stdin=subprocess.PIPE,
-                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                           start_new_session=True)
+                if shutil.which(command[0], path=env['PATH']) is None:
+                    raise FileNotFoundError()
+                gate_read, gate_write = os.pipe()
+                try:
+                    process = subprocess.Popen(
+                        [sys.executable, '-I', '-S', str(Path(__file__).with_name('_exec_gate.py')),
+                         str(gate_read), *command], cwd=worktree, env=env, stdin=subprocess.PIPE,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                        start_new_session=True, pass_fds=(gate_read,))
+                    supervisor.attach(process.pid)
+                    os.write(gate_write, b'1')
+                finally:
+                    os.close(gate_read)
+                    os.close(gate_write)
                 first = True
                 while True:
+                    supervisor.scan()
                     if self._stop.is_set():
                         outcome = 'interrupted'
                         raise InterruptedError()
@@ -331,7 +316,7 @@ class Runner:
                     except subprocess.TimeoutExpired:
                         first = False
                 job['exit_code'] = process.returncode
-                self._terminate(process)
+                supervisor.cleanup(process, self.config.kill_grace_seconds)
                 process_cleaned = True
                 if process.returncode != 0:
                     error = {'code': 'codex_failed', 'message': 'Codex exited unsuccessfully'}
@@ -368,7 +353,7 @@ class Runner:
         finally:
             try:
                 if process is not None and not process_cleaned:
-                    self._terminate(process)
+                    supervisor.cleanup(process, self.config.kill_grace_seconds)
                 if process is not None:
                     job['exit_code'] = process.returncode
             except Exception:

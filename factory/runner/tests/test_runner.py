@@ -294,6 +294,66 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(job['error']['code'], 'approval_invalid')
         self.assertEqual(self.launches(), [])
 
+    def alive(self, name):
+        pid = int((self.root / name).read_text())
+        status = subprocess.run(['ps', '-p', str(pid), '-o', 'stat='], capture_output=True).stdout.decode().strip()
+        return bool(status) and not status.startswith('Z')
+
+    def test_same_second_withdrawal_with_higher_comment_id_blocks_launch(self):
+        self.github.data['comments'].append(
+            {**comment(110, 'factory withdraw 102'), 'created_at': self.github.data['comments'][-1]['created_at']})
+        status, body = self.request()
+        self.assertEqual(status, 403, body)
+        self.assertEqual(body['error']['code'], 'approval_invalid')
+        self.assertEqual(self.launches(), [])
+
+    def test_leader_exits_first_detached_descendants_are_cleaned_before_next_task(self):
+        for mode in ['leader_exit', 'cleanup_spawn']:
+            for name in ['child.pid', 'late.pid']:
+                (self.root / name).unlink(missing_ok=True)
+            self.mode(mode)
+            self.assertEqual(self.request(data=self.payload(mode))[0], 202)
+            job = self.wait(mode)
+            self.assertEqual(job['status'], 'succeeded', job)
+            self.assertFalse(self.alive('child.pid'))
+            if mode == 'cleanup_spawn' and (self.root / 'late.pid').exists():
+                self.assertFalse(self.alive('late.pid'))
+            self.assertEqual(self.request(data=self.payload(mode + '-next'))[0], 202)
+            self.assertNotIn(self.wait(mode + '-next')['status'], ACTIVE)
+
+    def test_unverifiable_cleanup_fails_closed_and_blocks_admission(self):
+        from factory.runner import processes
+        original = processes.Supervisor.cleanup
+
+        def refuse(*args, **kwargs):
+            raise processes.CleanupUnverified('forced')
+        processes.Supervisor.cleanup = refuse
+        try:
+            self.assertEqual(self.request()[0], 202)
+            job = self.wait()
+        finally:
+            processes.Supervisor.cleanup = original
+        self.assertEqual(job['status'], 'failed')
+        self.assertEqual(job['error']['code'], 'cleanup_failed')
+        self.assertEqual(self.request(data=self.payload('blocked'))[0], 503)
+        self.assertEqual(len(self.launches()), 1)
+
+    def test_constructor_failure_releases_lease_and_database(self):
+        from factory.runner import service
+        original = service.GitHubApproval
+        self.runner.close()
+
+        def explode(*args, **kwargs):
+            raise RuntimeError('constructor failure')
+        service.GitHubApproval = explode
+        try:
+            with self.assertRaises(RuntimeError):
+                Runner(replace(self.config, state_dir=self.root / 'state2'))
+        finally:
+            service.GitHubApproval = original
+        self.runner = Runner(replace(self.config, state_dir=self.root / 'state2'))  # lease was released
+        self.server.runner = self.runner
+
     def test_branch_violation_fails_closed_and_blocks_further_execution(self):
         self.mode('branch')
         self.assertEqual(self.request()[0], 202)

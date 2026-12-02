@@ -31,6 +31,24 @@ if mode == 'hang':
                              start_new_session=True)
     (root / 'child.pid').write_text(str(child.pid))
     time.sleep(60)
+if mode in {'leader_exit', 'cleanup_spawn'}:
+    # Detached descendant outlives the leader; 'cleanup_spawn' also forks new
+    # detached descendants from its SIGTERM handler (i.e. during cleanup).
+    code = ('import os,signal,subprocess,sys,time\n'
+            'root=sys.argv[1];mode=sys.argv[2]\n'
+            'def term(*a):\n'
+            '    if mode=="cleanup_spawn":\n'
+            '        c=subprocess.Popen([sys.executable,"-c","import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(60)"],start_new_session=True)\n'
+            '        open(root+"/late.pid","w").write(str(c.pid))\n'
+            'signal.signal(signal.SIGTERM,term)\n'
+            'open(root+"/child.pid","w").write(str(os.getpid()))\n'
+            'time.sleep(60)\n')
+    child = subprocess.Popen([sys.executable, '-c', code, str(root), mode], start_new_session=True)
+    deadline = time.time() + 5
+    while not (root / 'child.pid').exists() and time.time() < deadline:
+        time.sleep(0.01)
+    result.write_text(json.dumps({'status': 'completed', 'summary': 'Leader exited first', 'question': ''}))
+    sys.exit(0)
 time.sleep(control.get('delay', 0.02))
 if mode == 'fail':
     print(' '.join(control['secrets']))

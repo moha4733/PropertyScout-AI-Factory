@@ -180,7 +180,8 @@ class GitHubApproval:
             if any(c.get('user', {}).get('id') == self.owner_id
                    and c.get('user', {}).get('type') == 'User'
                    and (c.get('body') or '').strip() == f"factory withdraw {spec['id']}"
-                   and timestamp(c['created_at']) > timestamp(approval['created_at']) for c in comments):
+                   and (timestamp(c['created_at']), c['id']) >
+                   (timestamp(approval['created_at']), approval['id']) for c in comments):
                 raise ApprovalError('Product Owner approval has been withdrawn')
             return ApprovedTask(spec['body'], hashlib.sha256(spec['body'].encode()).hexdigest())
         except (KeyError, TypeError, AttributeError):
