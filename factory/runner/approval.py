@@ -13,6 +13,14 @@ class ApprovalError(Exception):
     """Evidence is incomplete, invalid, withdrawn, or unavailable; fail closed."""
 
 
+class ApprovalUnavailable(ApprovalError):
+    """GitHub could not be read. Temporary: nothing is proven either way."""
+
+
+CREDENTIAL = re.compile(r'(?:github_pat_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\s+\S+', re.I)
+ANSWER = re.compile(r'factory answer ([A-Za-z0-9._-]{1,64}) (q[1-9][0-9]?-[0-9a-f]{8})[ \t]*\r?\n(.*)', re.S)
+
+
 def timestamp(value):
     try:
         result = datetime.fromisoformat(value.replace('Z', '+00:00'))
@@ -29,6 +37,45 @@ def trusted(comment, owner_id):
             and not comment.get('performed_via_github_app')
             and type(comment.get('id')) is int and comment['id'] > 0
             and comment.get('created_at') == comment.get('updated_at'))
+
+
+def order(comment):
+    return timestamp(comment.get('created_at')), comment['id']
+
+
+def find_answer(comments, owner_id, spec_id, run_id, question_id):
+    """The one authoritative answer: the first unedited owner answer to the published, unedited question.
+
+    Later answers to the same question are duplicates. Returns (comment ID, answer text) or None.
+    """
+    marker = f'<!-- basic-a:question:{spec_id}:{run_id}:{question_id} -->\n'
+    published = [c for c in comments if str(c.get('body') or '').startswith(marker) and trusted(c, owner_id)]
+    if not published:
+        return None
+    asked = min(order(c) for c in published)
+    for c in sorted((c for c in comments if trusted(c, owner_id)), key=order):
+        match = ANSWER.fullmatch(c.get('body') or '')
+        if (match and match[1] == run_id and match[2] == question_id and order(c) > asked
+                and match[3].strip() and len(match[3]) <= 4000 and not CREDENTIAL.search(match[3])):
+            return c['id'], match[3].strip()
+    return None
+
+
+def withdrawn(comments, owner_id, spec_id, approval):
+    return any(c.get('user', {}).get('id') == owner_id and c.get('user', {}).get('type') == 'User'
+               and (c.get('body') or '').strip() == f'factory withdraw {spec_id}'
+               and order(c) > order(approval) for c in comments)
+
+
+def latest_spec(comments):
+    specs = [c for c in comments if str(c.get('body') or '').lstrip().startswith('<!-- basic-a:spec -->')]
+    return max(specs, key=order) if specs else None
+
+
+def approvals_of(comments, owner_id, spec):
+    return [c for c in comments if trusted(c, owner_id)
+            and (c.get('body') or '').strip() == f"factory approve {spec['id']}"
+            and c['id'] > spec['id'] and timestamp(c['created_at']) >= timestamp(spec['created_at'])]
 
 
 def original_criteria(body):
@@ -100,6 +147,7 @@ def validate_spec(spec, issue, comments, owner_id):
 class ApprovedTask:
     specification: str
     digest: str
+    comments: tuple = ()
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -135,9 +183,40 @@ class GitHubApproval:
                 return data, response.headers
         except HTTPError as error:
             error.close()
-            raise ApprovalError('GitHub approval evidence is unavailable or malformed') from None
+            raise ApprovalUnavailable('GitHub approval evidence is unavailable or malformed') from None
         except (URLError, TimeoutError, OSError, ValueError, RecursionError):
-            raise ApprovalError('GitHub approval evidence is unavailable or malformed') from None
+            raise ApprovalUnavailable('GitHub approval evidence is unavailable or malformed') from None
+
+    def history(self, number):
+        comments, headers = self.get(f'/issues/{number}/comments?per_page=100')
+        if (not isinstance(comments, list) or len(comments) >= 100
+                or re.search(r'rel="next"', headers.get('Link', ''), re.I)):
+            raise ApprovalError('Incomplete GitHub comment history')
+        return comments
+
+    def revocation(self, request):
+        """Why this run can never legitimately continue, or None. Only positive evidence counts."""
+        try:
+            number = request['issue_number']
+            issue, _ = self.get(f'/issues/{number}')
+            if issue['number'] != number:
+                raise ApprovalError('Incomplete GitHub approval evidence')
+            if issue['state'] == 'closed':
+                return 'issue_closed'
+            comments = self.history(number)
+            spec = latest_spec(comments)
+            if spec is None or spec['id'] != request['spec_comment_id']:
+                return 'specification_superseded'
+            approvals = approvals_of(comments, self.owner_id, spec)
+            if not approvals:
+                return 'approval_withdrawn'
+            approval = max(approvals, key=order)
+            own = next((c for c in approvals if c['id'] == request['approval_comment_id']), None)
+            if own is None or withdrawn(comments, self.owner_id, spec['id'], own):
+                return 'approval_withdrawn'
+            return 'approval_replaced' if approval['id'] != own['id'] else None
+        except (KeyError, TypeError, AttributeError):
+            raise ApprovalError('Incomplete GitHub approval evidence') from None
 
     def verify(self, request):
         try:
@@ -146,10 +225,7 @@ class GitHubApproval:
                 raise ApprovalError('Issue is excluded from factory processing')
             repo, _ = self.get('')
             issue, _ = self.get(f'/issues/{number}')
-            comments, headers = self.get(f'/issues/{number}/comments?per_page=100')
-            if (not isinstance(comments, list) or len(comments) >= 100
-                    or re.search(r'rel="next"', headers.get('Link', ''), re.I)):
-                raise ApprovalError('Incomplete GitHub comment history')
+            comments = self.history(number)
             if (repo['full_name'] != self.repository or repo['owner']['type'] != 'User'
                     or repo['owner']['id'] != self.owner_id or issue['number'] != number
                     or issue.get('pull_request') or issue['state'] != 'open'
@@ -162,27 +238,20 @@ class GitHubApproval:
             if len(labels) != 1 or labels[0] not in {
                     'factory:waiting-for-you', 'factory:ready-for-approval', 'factory:approved', 'factory:building'}:
                 raise ApprovalError('Issue lifecycle does not permit execution')
-            specs = [c for c in comments if str(c.get('body') or '').lstrip().startswith('<!-- basic-a:spec -->')]
-            if not specs:
+            spec = latest_spec(comments)
+            if spec is None:
                 raise ApprovalError('Current specification is missing')
-            spec = max(specs, key=lambda c: (timestamp(c['created_at']), c['id']))
             if spec['id'] != request['spec_comment_id']:
                 raise ApprovalError('Only the latest specification may execute')
             validate_spec(spec, issue, comments, self.owner_id)
-            approvals = [c for c in comments if trusted(c, self.owner_id)
-                         and (c.get('body') or '').strip() == f"factory approve {spec['id']}"
-                         and c['id'] > spec['id'] and timestamp(c['created_at']) >= timestamp(spec['created_at'])]
+            approvals = approvals_of(comments, self.owner_id, spec)
             if not approvals:
                 raise ApprovalError('Verified Product Owner approval is missing')
-            approval = max(approvals, key=lambda c: (timestamp(c['created_at']), c['id']))
+            approval = max(approvals, key=order)
             if approval['id'] != request['approval_comment_id']:
                 raise ApprovalError('Approval ID is not the current verified approval')
-            if any(c.get('user', {}).get('id') == self.owner_id
-                   and c.get('user', {}).get('type') == 'User'
-                   and (c.get('body') or '').strip() == f"factory withdraw {spec['id']}"
-                   and (timestamp(c['created_at']), c['id']) >
-                   (timestamp(approval['created_at']), approval['id']) for c in comments):
+            if withdrawn(comments, self.owner_id, spec['id'], approval):
                 raise ApprovalError('Product Owner approval has been withdrawn')
-            return ApprovedTask(spec['body'], hashlib.sha256(spec['body'].encode()).hexdigest())
+            return ApprovedTask(spec['body'], hashlib.sha256(spec['body'].encode()).hexdigest(), tuple(comments))
         except (KeyError, TypeError, AttributeError):
             raise ApprovalError('Incomplete GitHub approval evidence') from None

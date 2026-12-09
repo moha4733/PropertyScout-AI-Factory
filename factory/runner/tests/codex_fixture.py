@@ -6,6 +6,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 
 control = json.loads(Path(sys.argv[1]).read_text())
 root = Path(control['root'])
@@ -13,6 +14,14 @@ args = sys.argv[2:]
 prompt = sys.stdin.read()
 work = Path(args[args.index('--cd') + 1])
 result = Path(args[args.index('--output-last-message') + 1])
+session = args[args.index('resume') + 1] if 'resume' in args else str(uuid.uuid4())
+store = Path(os.environ['CODEX_HOME']) / 'session.json'
+if 'resume' in args and (not store.is_file() or json.loads(store.read_text())['id'] != session):
+    sys.exit(1)  # like the real CLI: no rollout for that thread ID
+history = json.loads(store.read_text())['history'] if store.is_file() else []
+store.write_text(json.dumps({'id': session, 'history': history + [prompt]}))
+if control.get('mode') != 'nosession':
+    print(json.dumps({'type': 'thread.started', 'thread_id': session}), flush=True)
 branch = subprocess.check_output(['git', 'symbolic-ref', '--short', 'HEAD'], cwd=work).decode().strip()
 checkout_main = subprocess.run(['git', 'checkout', 'main'], cwd=work, capture_output=True).returncode
 record = {'args': args, 'branch': branch, 'main_checkout_rejected': checkout_main != 0,
@@ -22,11 +31,15 @@ record = {'args': args, 'branch': branch, 'main_checkout_rejected': checkout_mai
                                      'GITHUB_TOKEN', 'SSH_AUTH_SOCK', 'DOCKER_HOST', 'FACTORY_DELIVERY_TOKEN'}],
           'secret_in_environment': any(secret in value for value in os.environ.values()
                                        for secret in control['secrets'] if secret != os.environ.get('CODEX_API_KEY')),
-          'secret_in_prompt': any(secret in prompt for secret in control['secrets'])}
+          'secret_in_prompt': any(secret in prompt for secret in control['secrets']),
+          'session': session, 'resumed': 'resume' in args, 'turns': len(history) + 1,
+          'saw_earlier_turn': bool(history), 'prompt': prompt, 'worktree': str(work),
+          'kept_change': (work / 'runner-fixture.txt').exists()}
 with (root / 'launches.jsonl').open('a') as log:
     log.write(json.dumps(record) + '\n')
 if control.get('mode') != 'nochange':
-    (work / 'runner-fixture.txt').write_text('Feature branch fixture change\n')
+    with (work / 'runner-fixture.txt').open('a') as change:
+        change.write('Feature branch fixture change\n')
 mode = control.get('mode', 'success')
 if mode == 'hang':
     child = subprocess.Popen([sys.executable, '-c',
@@ -57,6 +70,8 @@ if mode == 'fail':
     print(' '.join(control['secrets']))
     print(' '.join(control['secrets']), file=sys.stderr)
     sys.exit(7)
+if mode == 'persist_key':
+    (store.parent / 'leak.txt').write_text(os.environ['CODEX_API_KEY'])
 if mode == 'branch':
     subprocess.run(['git', 'symbolic-ref', 'HEAD', 'refs/heads/main'], cwd=work, check=True)
 if mode == 'nochange':
@@ -66,6 +81,6 @@ elif mode == 'invalid':
 elif mode == 'large':
     result.write_text('x' * 70000)
 else:
-    result.write_text(json.dumps({'status': 'needs_input' if mode == 'question' else 'completed',
+    result.write_text(json.dumps({'status': 'needs_input' if mode in {'question', 'nosession'} else 'completed',
                                  'summary': ' '.join(control['secrets']) if mode == 'secret' else 'Fixture completed',
-                                 'question': 'Which region? ' + control['secrets'][0] if mode == 'question' else ''}))
+                                 'question': 'Which region? ' + control['secrets'][0] if mode in {'question', 'nosession'} else ''}))

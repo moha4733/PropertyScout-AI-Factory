@@ -58,3 +58,43 @@ Process supervision is a fail-closed census, **not a security containment bounda
 The runner is not deployed by this PR. No authenticated live Codex/model run or live runner GitHub-credential check was performed. Dedicated runtime credentials and the documented unprivileged OS account are deployment prerequisites. No existing host credentials are copied. Complete GitHub histories are bounded consistently with Basic A; incomplete/unavailable evidence denies execution. Crash recovery intentionally requires human inspection rather than automatically retrying uncertain work. Collect Results, automated PR creation, broader Basic B orchestration, and Advanced features are outside this task.
 
 CLI/auth/environment choices follow the official [non-interactive Codex documentation](https://developers.openai.com/codex/noninteractive/) and [configuration reference](https://developers.openai.com/codex/config-reference/), plus the installed executable's help. API credentials are supplied only to the client invocation, not agent shell environments.
+
+# Issue #32 implementation verification
+
+Implementation run: `issue-32-run-1`, branch `issue-32`, base main `0aa38715c6a9f727f916dc0c30883caf245a0e12`. Verified before implementation (read-only): specification [7536122180](https://github.com/moha4733/PropertyScout-AI-Factory/issues/32#issuecomment-7536122180) incorporating feedback 7536055925, approval 7536156846, handoff 7536195571, start command 7536213259 and start record 7536234054; all owner ID `201289042`, unedited, not withdrawn; Issue in Building. Implemented manually with Claude Code.
+
+## Observed checks
+
+| Suite | Result |
+| --- | --- |
+| `python3 -m unittest discover -s factory/tests` | 83 passed (64 before this change) |
+| `python3 -m unittest discover -s factory/runner/tests` | 39 passed (25 before this change) |
+| Real n8n 2.45.7: `real_n8n_agent_questions`, `real_n8n_start_task`, `real_n8n_collect_results` | 31 passed; the 8 question scenarios were rerun on the final workflows and passed |
+| Installed `codex-cli 0.172.0` through the runner, local fake model provider | Question, session capture, resume of the same session with the answer, unchanged sandbox and approval policy, session removed |
+
+No AI tokens, real GitHub writes by the factory, production n8n changes or deployment were involved.
+
+**Flakiness observed on this host.** The process census sometimes reports `cleanup_failed` (`CleanupUnverified`) when unrelated processes appear. It also occurs on unchanged `main`: instrumented `test_runner` runs failed 3 of 8 on `main` and 2 of 8 on this branch, with the same cause. Existing tests are unchanged in this respect, so a full run can fail intermittently. The new scenarios rerun from a fresh fixture for that condition only.
+
+## Acceptance criteria
+
+`C` = `runner/tests/test_continuation.py`, `Q` = `tests/test_agent_questions.py`.
+
+| AC | Evidence |
+| --- | --- |
+| 01 | Q `..._question_is_published_once_sanitized_and_the_issue_waits`; C `..._persisted_sanitized_with_a_stable_identifier` |
+| 02 | Q publication, `..._overlapping_and_interrupted_collection_publishes_once`, `..._concurrent_collection_publishes_once`, `..._hostile_question_text...`; C publication claim |
+| 03 | C and Q `..._unauthorized_edited_stale_and_mismatched...`; Q `..._answer_edited_after_approval...`; C 401 |
+| 04 | Same tests (wrong run, wrong question, answer before the question); C several question cycles |
+| 05 | Q `..._verified_answer_resumes...`, `..._automatic_execution_disabled_never_continues` |
+| 06 | C `..._same_session_branch_and_worktree` (also across a restart), `..._lost_context_and_moved_base_never_launch` |
+| 07 | C `..._first_valid_answer_wins...`; Q lost responses, interrupted executions |
+| 08 | C `..._reserves_the_single_development_slot_across_restarts`; Q `..._reserves_the_only_development_slot` |
+| 09 | C and Q failed, timed-out and interrupted continuations; Q temporary connectivity, withdrawal, superseded specification |
+| 10 | Q verified answer: one PR, accepted by the unchanged Track Pull Requests nodes |
+| 11 | C and Q environment, prompt, comment and result checks; `credential_persisted` |
+| 12 | The suites above |
+
+## Not verified
+
+A live model run, execution of agent shell commands inside a persisted session, Linux, and any deployed or production n8n run.

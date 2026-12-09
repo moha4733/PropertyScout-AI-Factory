@@ -263,6 +263,11 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.request(data=self.payload('question'))[0], 202)
         time.sleep(0.1)
         self.assertEqual(len(self.launches()), count)
+        # A waiting run keeps the development slot until it is answered or its approval is withdrawn.
+        self.assertEqual(self.request(data=self.payload('blocked'))[0], 409)
+        self.github.data['comments'].append(comment(110, 'factory withdraw 102'))
+        self.assertEqual(self.runner.release('question')['error']['code'], 'approval_withdrawn')
+        self.github.data['comments'].pop()
         self.runner.close()
         self.runner = Runner(replace(self.config, codex_command=('/nonexistent/fixture-codex',)))
         self.server.runner = self.runner
