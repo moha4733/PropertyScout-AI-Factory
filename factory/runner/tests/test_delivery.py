@@ -218,7 +218,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_only_succeeded_runs_with_changes_are_deliverable(self):
         self.assertEqual(self.call('POST', '/tasks/unknown/delivery')[0], 404)
-        for mode, expected in [('fail', 'not_deliverable'), ('question', 'not_deliverable'), ('nochange', 'no_changes')]:
+        for mode, expected in [('fail', 'not_deliverable'), ('nochange', 'no_changes'), ('question', 'not_deliverable')]:
             run = 'run-' + mode
             self.run_task(run, mode)
             status, body = self.call('POST', f'/tasks/{run}/delivery')

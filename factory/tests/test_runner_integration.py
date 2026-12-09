@@ -41,7 +41,7 @@ class GitHub:
         self.repo, self.comments = data['repo'], data['comments']
         self.issue = {**data['issue'], 'id': 24000, 'html_url': 'https://fixture.invalid/24',
                       'labels': [{'name': 'factory:approved'}]}
-        self.next_id, self.events, self.hook = 200, [], None
+        self.next_id, self.events, self.hook, self.others = 200, [], None, []
         for c in self.comments:
             c['html_url'] = f"https://fixture.invalid/comments/{c['id']}"
             c['author_association'] = 'OWNER'
@@ -70,7 +70,7 @@ class GitHub:
                 if path == '/repos/fixture/factory':
                     return self.reply(200, gh.repo)
                 if path == '/repos/fixture/factory/issues':
-                    return self.reply(200, [gh.issue])
+                    return self.reply(200, [gh.issue, *gh.others])
                 if path == '/repos/fixture/factory/issues/24':
                     return self.reply(200, gh.issue)
                 if path == '/repos/fixture/factory/issues/24/comments':

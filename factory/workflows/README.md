@@ -33,7 +33,7 @@ Merge identity is established from GitHub account IDs and event metadata. A scri
 
 For an Approved Issue with a current handoff, the workflow (1) posts a `<!-- basic-a:run-intent:... -->` comment recording the deterministic run ID `issue-<number>-<approval-comment-id>` and its branch `factory/<run-id>`, (2) `POST`s `{run_id, issue_number, spec_comment_id, approval_comment_id}` to `<runner_url>/tasks` (existing API contract; the runner independently re-verifies approval and returns 403 if it is invalid or withdrawn), (3) only after HTTP 202 for that run ID posts a `<!-- basic-a:start:... -->` record (`Execution: automatic runner`) and (4) moves the Issue to `factory:building`. Any other outcome (403, 409, 503, other status, connection failure/timeout) fails the execution and leaves the Issue Approved. The next 2-minute poll reuses the recorded run ID, which the runner treats idempotently, so lost responses, repeated polling and interrupted executions cannot launch a second execution. If the start record exists but the label update was interrupted, the next poll only finishes the label update. Single-task execution is enforced by n8n (an Issue in Building/Your QA blocks selection) and by the runner (409).
 
-The runner bearer token is an n8n **Header Auth** credential (`Authorization: Bearer <runner token>`) bound manually to the `Submit to runner` node after review; it never appears in the export. `Track Pull Requests` accepts the automatic start record (run-intent comment, unedited start record for the same run ID, branch `factory/<run-id>`) in addition to the manual command. Collect Results, automatic PR creation, agent questions and cancellation of running tasks are out of scope. Integration tests: `python3 -m unittest factory.tests.test_runner_integration -v` (uses the real runner with a controlled fixture executable and `factory/tests/start_task_executor.cjs`; no n8n, AI tokens or GitHub writes).
+The runner bearer token is an n8n **Header Auth** credential (`Authorization: Bearer <runner token>`) bound manually to the `Submit to runner` node after review; it never appears in the export. `Track Pull Requests` accepts the automatic start record (run-intent comment, unedited start record for the same run ID, branch `factory/<run-id>`) in addition to the manual command. Cancellation of running tasks is out of scope. Integration tests: `python3 -m unittest factory.tests.test_runner_integration -v` (uses the real runner with a controlled fixture executable and `factory/tests/start_task_executor.cjs`; no n8n, AI tokens or GitHub writes).
 
 Real-engine check (opt-in, needs Docker): `python3 -m unittest factory.tests.real_n8n_start_task -v` runs the same scenarios on a throwaway `n8nio/n8n:2.45.7` container per poll (empty user folder, test-only Header Auth credential, local loopback-bound runner and GitHub fixtures reached via `host.docker.internal`). It never touches the production n8n, its database or credentials.
 
@@ -42,8 +42,34 @@ Real-engine check (opt-in, needs Docker): `python3 -m unittest factory.tests.rea
 `Collect Results` polls every 2 minutes. It only considers Issues in `factory:building` with a **verified automatic execution record**: unedited Product Owner spec, approval, handoff, run-intent and `Execution: automatic runner` start records for run ID `issue-<number>-<approval-id>` on branch `factory/<run-id>`. Basic A manual executions never have those records and are ignored. For each such Issue it reads `GET <runner>/tasks/<run-id>/result` (Header Auth credential):
 
 - unreachable runner, unknown run, queued or running: no change (the Issue stays in Building; the next poll retries with the same run ID);
-- `waiting_for_human`: one comment saying the agent awaits a human decision (the agent's question is deliberately not published; agent communication is a separate Issue); Building is kept; nothing is answered or restarted;
+- `waiting_for_human`: the sanitized question is published once and the Issue moves to Waiting for you (see below); nothing is answered automatically;
 - confirmed `failed`, `timed_out` or `interrupted`: one sanitized explanation comment and `factory:stuck` (other labels preserved);
 - `succeeded`: `POST <runner>/tasks/<run-id>/delivery` (commit and push of the isolated branch only), then look for an existing PR for that branch. A matching PR (same repository, base `main`, head SHA equal to the delivered commit, `Closes #<issue>`) is reused; a mismatching one fails closed; otherwise a non-draft PR is created whose body has `Closes #<issue>`, a summary derived by the runner from Git (per-file status and line counts between the base and delivered commit; no agent-written text), runner-verified facts, and "No test results were recorded" (the runner records none; results are never invented). The PR is re-read and verified before a `collect-delivered` record is posted. GitHub itself rejects a second open PR for the same head/base, which covers overlapping polls.
 
 Delivery success leaves the Issue in Building; `Track Pull Requests` moves it to Your QA through its existing verification (it accepts the automatic start record). The workflow contains no merge or push-to-main operation. Bind the Header Auth credential to `Read run result` and `Request delivery` and a GitHub credential (no merge capability, see `factory/runner/README.md`) to the GitHub nodes after review. Real-engine checks: `python3 -m unittest factory.tests.real_n8n_collect_results -v`.
+
+## Agent questions and automatic resume (Basic B, Issue #32)
+
+Applies only to automatic executions (`automatic_start_enabled` = `true`). Basic A manual execution is unchanged.
+
+1. **Publish.** Collect Results reads `question_id` and the sanitized `question` from the runner, takes a 90-second publication lease (`POST /tasks/{run_id}/questions/{question_id}/claim`), re-reads the comments and posts one `<!-- basic-a:question:<spec>:<run>:<question> -->` comment. The text is redacted, stripped of `<`, `>` and backticks and fenced, so it cannot imitate factory records. The Issue gets `factory:waiting-for-you` plus the non-lifecycle label `agent-question`.
+2. **Answer.** The Product Owner posts a new comment and does not edit it:
+
+   ```
+   factory answer <run-id> <question-id>
+   <answer text, at most 4000 characters>
+   ```
+
+   Only the first unedited, human (not bot or App) comment from the configured numeric account ID, posted after the question, counts. Later answers are duplicates. Answers containing credential-like text are ignored. Ordinary comments and `factory feedback` are not answers.
+3. **Resume.** Start Task moves the Issue to Approved, then on the next poll sends `POST /tasks/{run_id}/continuation` with only `question_id` and `answer_comment_id`. The runner re-reads GitHub and verifies approval, withdrawal and the answer itself. After HTTP 202, Start Task records `<!-- basic-a:continued:... -->`, removes `agent-question` and sets Building. Any other response leaves the Issue Approved and the next poll repeats the same request, which the runner treats idempotently.
+4. **Reservation.** While `agent-question` is on an open Issue, Start Task processes nothing else (including manual `factory start`), and the runner independently returns 409 to other tasks. The earlier approval never moves a waiting Issue on its own.
+5. **Ending a wait.** If the Product Owner comments `factory withdraw <spec-id>`, posts a new approval, or a newer specification appears (for example after `factory feedback`), Collect Results asks the runner to `release` the run. The runner confirms this on GitHub itself, ends the run, frees the slot and Collect Results moves the Issue to Stuck. Failed, timed-out and interrupted continuations also go to Stuck with a sanitized explanation. Unreachable GitHub or runner changes nothing.
+
+Operator notes:
+- `Request question claim or release`, `Submit continuation`, `Read run result`, `Request delivery` and `Submit to runner` need the runner Header Auth credential bound after review.
+- GitHub creates the `agent-question` label on first use. Do not add or remove it by hand.
+- Do not edit the question comment; answers to an edited question are refused. Delete it to have it published again.
+- Closing a waiting Issue hides it from the workflows. End the run with `POST /tasks/{run_id}/release` to free the slot.
+- After switching `automatic_start_enabled` back to `false`, waiting runs are not continued.
+
+Real-engine check: `python3 -m unittest factory.tests.real_n8n_agent_questions -v`.

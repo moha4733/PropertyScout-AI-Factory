@@ -242,20 +242,16 @@ console.log(JSON.stringify([verified.task_verified, result.map(x => x.json.targe
         self.assertIn('no changes to deliver', self.github.bodies('<!-- basic-a:collect-stuck:')[0])
         self.assertEqual(set(self.remote_refs()), {'refs/heads/main'})
 
-    def test_waiting_for_human_is_preserved_without_answers_or_restart(self):
+    def test_waiting_for_human_is_published_without_answers_or_restart(self):
         self.start_automatic('question')
         self.finish()
         for _ in range(3):
             self.assertTrue(self.collect()['ok'])
-        self.assertEqual((self.github.lifecycle, self.github.pulls, self.launched()), (['factory:building'], [], 1))
-        comments = self.github.bodies('<!-- basic-a:collect-waiting:')
-        self.assertEqual(len(comments), 1)
-        self.assertNotIn('Which region?', comments[0])           # the agent's question is not published
-        self.assertNotIn('Region', comments[0])
-        self.assertIn('question is not published', comments[0])
-        self.assertNotIn(base.TOKEN, comments[0])
+        self.assertEqual((self.github.lifecycle, self.github.pulls, self.launched()),
+                         (['factory:waiting-for-you'], [], 1))
+        self.assertEqual(len(self.github.bodies('<!-- basic-a:question:')), 1)
         self.assertEqual(len(self.proxy.requests), 1)                       # never restarted or resubmitted
-        self.assertEqual([c for c in self.proxy.calls if c[0] == 'POST' and c[1] != '/tasks' and 'delivery' in c[1]], [])
+        self.assertEqual([c for c in self.proxy.calls if 'delivery' in c[1] or 'continuation' in c[1]], [])
 
     def test_basic_a_manual_executions_are_ignored(self):
         self.github.issue['labels'] = [{'name': 'factory:building'}]
@@ -276,13 +272,11 @@ console.log(JSON.stringify([verified.task_verified, result.map(x => x.json.targe
             if node['type'].endswith('httpRequest') and 'host.docker' not in params['url']:
                 self.assertIn(params['method'], {'GET', 'POST', 'PUT'})
         runner_nodes = [n for n in workflow['nodes'] if n['parameters'].get('genericAuthType') == 'httpHeaderAuth']
-        self.assertEqual({n['name'] for n in runner_nodes}, {'Read run result', 'Request delivery'})
+        self.assertEqual({n['name'] for n in runner_nodes}, {'Read run result', 'Request delivery', 'Request question claim or release'})
         self.assertTrue(all(not n.get('retryOnFail') for n in runner_nodes))
-        # Agent communication is out of scope: the only runner operations are reading a result and delivering.
-        self.assertEqual([(n['parameters']['method'], n['parameters']['url'].rsplit("+'", 1)[1]) for n in runner_nodes],
-                         [('GET', "/result'}}"), ('POST', "/delivery'}}")])
-        self.assertFalse([n for n in workflow['nodes'] if n['type'].endswith('httpRequest')
-                          and any(w in str(n['parameters'].get('jsonBody', '')) for w in ('answer', 'resume'))])
+        # Collect Results never answers or resumes: continuation belongs to Start Task and a verified human answer.
+        self.assertNotIn('/continuation', raw)
+        self.assertNotIn('factory answer\\n', raw)
         # The write credentials never reach the coding agent: the fixture agent saw none, and its prompt held none.
         self.start_automatic()
         self.finish()

@@ -111,7 +111,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']);const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);}));const runner=String(c.runner_url||'').replace(/\\/+$/,'');if(!/^https?:\\/\\/[^\\s\\/?#@]+$/.test(runner))throw new Error('Invalid runner URL');return all.filter(i=>!excluded.has(Number(i.number))&&!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&(i.labels||[]).some(x=>x.name==='factory:building')).map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id),runner_url:runner,base_branch:String(c.base_branch||'main')}}));"
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']);const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);}));const runner=String(c.runner_url||'').replace(/\\/+$/,'');if(!/^https?:\\/\\/[^\\s\\/?#@]+$/.test(runner))throw new Error('Invalid runner URL');return all.filter(i=>!excluded.has(Number(i.number))&&!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&((i.labels||[]).some(x=>x.name==='factory:building')||((i.labels||[]).some(x=>x.name==='agent-question')&&!(i.labels||[]).some(x=>['factory:stuck','factory:done'].includes(x.name))))).map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id),runner_url:runner,base_branch:String(c.base_branch||'main')}}));"
       },
       "id": "cr-select",
       "name": "Select Building Issues",
@@ -163,7 +163,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cands=$('Select Building Issues').all().map(x=>x.json),out=[];\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst cmp=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id;\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const i=cands[r.pairedItem?.item??n]; if(!i)continue;\n  const resp=r.json,cs=resp.body;\n  if(resp.statusCode!==200||!Array.isArray(cs)||cs.length>=100||/rel=\"next\"/i.test(String(resp.headers?.link||resp.headers?.Link||'')))continue;\n  const spec=cs.filter(c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->')).sort(cmp).pop();\n  if(!spec||!trusted(spec,i))continue;\n  const sid=String(spec.id);\n  const approval=cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+sid&&cmp(c,spec)>0).sort(cmp).pop();\n  if(!approval)continue;\n  const handoff=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:handoff:'+sid+' -->')&&trusted(c,i)&&cmp(c,approval)>0);\n  if(!handoff)continue;\n  const run='issue-'+i.number+'-'+approval.id,branch='factory/'+run;\n  const intent=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:run-intent:'+sid+':'+run+' -->')&&trusted(c,i)&&cmp(c,handoff)>0);\n  const start=intent&&cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:start:'+sid+':'+run+' -->')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&String(c.body).includes('\\nBranch: '+branch+'\\n')&&trusted(c,i)&&cmp(c,intent)>0);\n  if(!start)continue; // Basic A manual executions have no verified automatic record and are ignored\n  const marker=m=>cs.some(c=>String(c.body||'').startsWith('<!-- basic-a:'+m+':'+sid+':'+run+' -->')&&trusted(c,i));\n  out.push({json:{owner:i.owner,repo:i.repo,number:i.number,issue_title:clean(i.title,100),labels:(i.labels||[]).map(x=>x.name),run_id:run,branch,sid,\n    spec_url:spec.html_url,approval_url:approval.html_url,runner_url:i.runner_url,base_branch:i.base_branch,\n    has_waiting:marker('collect-waiting'),has_stuck:marker('collect-stuck'),has_delivered:marker('collect-delivered')}});\n}\nreturn out;"
+        "jsCode": "const cands=$('Select Building Issues').all().map(x=>x.json),out=[];\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst cmp=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id;\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const i=cands[r.pairedItem?.item??n]; if(!i)continue;\n  const resp=r.json,cs=resp.body;\n  if(resp.statusCode!==200||!Array.isArray(cs)||cs.length>=100||/rel=\"next\"/i.test(String(resp.headers?.link||resp.headers?.Link||'')))continue;\n  const spec=cs.filter(c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->')).sort(cmp).pop();\n  const names=(i.labels||[]).map(x=>x.name),lifecycle=names.find(x=>x.startsWith('factory:')),held=names.includes('agent-question');\n  const owned=c=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User';\n  const asked=cs.filter(owned).map(c=>({c,m:String(c.body||'').match(/^<!-- basic-a:question:([1-9][0-9]*):([A-Za-z0-9._-]{1,64}):(q[1-9][0-9]?-[0-9a-f]{8}) -->\\r?\\n/)})).filter(x=>x.m&&x.m[2].startsWith('issue-'+i.number+'-')).sort((a,b)=>cmp(a.c,b.c));\n  const base={owner:i.owner,repo:i.repo,number:i.number,issue_title:clean(i.title,100),labels:names,lifecycle,held,product_owner_id:i.product_owner_id,runner_url:i.runner_url,base_branch:i.base_branch};\n  const has=(m,sid,run)=>cs.some(c=>String(c.body||'').startsWith('<!-- basic-a:'+m+':'+sid+':'+run+' -->')&&trusted(c,i));\n  const published=run=>asked.filter(x=>x.m[2]===run).map(x=>x.m[3]);\n  const q=asked[asked.length-1];\n  if(q){\n    // The run that asked can no longer continue if its specification or approval stopped being current.\n    const qsid=q.m[1],qrun=q.m[2],aid=Number(qrun.split('-').pop());\n    const current=spec&&String(spec.id)===qsid?cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+qsid&&cmp(c,spec)>0).sort(cmp).pop():null;\n    const withdrawn=current&&cs.some(c=>owned(c)&&c.body?.trim()==='factory withdraw '+qsid&&cmp(c,current)>0);\n    // An older run's question is history once a later automatic execution has started on this Issue.\n    const superseded=cs.some(c=>trusted(c,i)&&cmp(c,q.c)>0&&String(c.body||'').startsWith('<!-- basic-a:start:')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&!String(c.body).includes('\\nRun ID: '+qrun+'\\n'));\n    if(!superseded&&(!current||current.id!==aid||withdrawn)){out.push({json:{...base,run_id:qrun,branch:'factory/'+qrun,sid:qsid,release:true,verified:false,published:published(qrun),has_stuck:has('collect-stuck',qsid,qrun),has_delivered:false}});continue;}\n  }\n  if(!spec||!trusted(spec,i))continue;\n  const sid=String(spec.id);\n  const approval=cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+sid&&cmp(c,spec)>0).sort(cmp).pop();\n  if(!approval)continue;\n  const handoff=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:handoff:'+sid+' -->')&&trusted(c,i)&&cmp(c,approval)>0);\n  if(!handoff)continue;\n  const run='issue-'+i.number+'-'+approval.id,branch='factory/'+run;\n  const intent=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:run-intent:'+sid+':'+run+' -->')&&trusted(c,i)&&cmp(c,handoff)>0);\n  const start=intent&&cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:start:'+sid+':'+run+' -->')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&String(c.body).includes('\\nBranch: '+branch+'\\n')&&trusted(c,i)&&cmp(c,intent)>0);\n  if(!start)continue; // Basic A manual executions have no verified automatic record and are ignored\n  out.push({json:{...base,run_id:run,branch,sid,release:false,verified:true,published:published(run),\n    spec_url:spec.html_url,approval_url:approval.html_url,has_stuck:has('collect-stuck',sid,run),has_delivered:has('collect-delivered',sid,run)}});\n}\nreturn out;"
       },
       "id": "cr-verify",
       "name": "Verify automatic execution",
@@ -214,7 +214,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const plans=$('Verify automatic execution').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  // Unreachable runner, errors, unknown runs and every non-terminal state preserve the current lifecycle state.\n  if(res.error!==undefined||res.statusCode!==200||!b||b.run_id!==p.run_id||b.branch!==p.branch||typeof b.status!=='string')continue;\n  const mark=m=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\n  const keep=p.labels.filter(x=>!x.startsWith('factory:'));\n  if(b.status==='waiting_for_human'){\n    out.push({json:{...p,action:'waiting',should_update:false,labels:p.labels,comment_body:p.has_waiting?'':mark('collect-waiting')+'\\n## Execution is waiting for human input\\nRun ID: '+p.run_id+'\\nThe agent is waiting for a human decision. Its question is not published here and nothing was answered or restarted automatically. The Issue remains in Building.'}});\n  } else if(['failed','timed_out','interrupted'].includes(b.status)){\n    const code=clean(b.error?.code,64)||'unknown',message=clean(b.error?.message,500)||'No explanation reported';\n    out.push({json:{...p,action:'stuck',should_update:true,labels:[...keep,'factory:stuck'],comment_body:p.has_stuck?'':mark('collect-stuck')+'\\n## Automatic execution stopped\\nRun ID: '+p.run_id+'\\nStatus: '+b.status+'\\nReason: '+code+': '+message+'\\nNo code was delivered and no pull request was created. The Issue was moved to Stuck for human inspection.'}});\n  } else if(b.status==='succeeded'){\n    out.push({json:{...p,action:'deliver'}});\n  }\n}\nreturn out;"
+        "jsCode": "const plans=$('Verify automatic execution').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  // Unreachable runner, errors, unknown runs and every non-terminal state preserve the current lifecycle state.\n  if(res.error!==undefined||res.statusCode!==200||!b||b.run_id!==p.run_id||b.branch!==p.branch||typeof b.status!=='string')continue;\n  const mark=m=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\n  const keep=p.labels.filter(x=>!x.startsWith('factory:')&&x!=='agent-question');\n  const waiting=[...keep,'agent-question','factory:waiting-for-you'];\n  const emit=json=>out.push({json:{needs_runner:false,...p,...json},pairedItem:{item:n}});\n  if(b.status==='waiting_for_human'){\n    const qid=b.question_id;\n    if(typeof qid!=='string'||!/^q[1-9][0-9]?-[0-9a-f]{8}$/.test(qid)||typeof b.question!=='string')continue;\n    if(p.release){\n      emit({action:'release',needs_runner:true,runner_path:'/tasks/'+p.run_id+'/release'});\n    } else if(!p.published.includes(qid)){\n      // Untrusted agent text: redacted, stripped of markup that could imitate factory records, and fenced.\n      const question=String(b.question).replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/\\r/g,'').replace(/[<>`]/g,' ').slice(0,2000);\n      const text=[mark('question').replace(' -->',':'+qid+' -->'),'## Agent question','Run ID: '+p.run_id,'Question ID: '+qid,\n        'The agent stopped and needs a Product Owner decision. Nothing is answered automatically. Sanitized agent text:','','```text',question,'```','',\n        'To continue, post a new comment in this exact form and do not edit it:','','```','factory answer '+p.run_id+' '+qid,'<your answer>','```','',\n        'Only your first unedited answer to this question is used. To stop instead, comment `factory withdraw '+p.sid+'`. Do not post a new approval.'].join('\\n');\n      emit({action:'question',needs_runner:true,runner_path:'/tasks/'+p.run_id+'/questions/'+qid+'/claim',question_id:qid,question_comment:text,labels:waiting});\n    } else if(p.lifecycle==='factory:building'){\n      // Published but not waiting: an interrupted label update, or a continuation that never launched.\n      emit({action:'waiting',should_update:true,labels:waiting,comment_body:''});\n    }\n  } else if(['failed','timed_out','interrupted'].includes(b.status)){\n    const code=clean(b.error?.code,64)||'unknown',message=clean(b.error?.message,500)||'No explanation reported';\n    emit({action:'stuck',should_update:true,labels:[...keep,'factory:stuck'],comment_body:p.has_stuck?'':mark('collect-stuck')+'\\n## Automatic execution stopped\\nRun ID: '+p.run_id+'\\nStatus: '+b.status+'\\nReason: '+code+': '+message+'\\nNo code was delivered and no pull request was created. The Issue was moved to Stuck for human inspection.'});\n  } else if(b.status==='succeeded'&&p.verified&&p.lifecycle==='factory:building'){\n    emit({action:'deliver'});\n  }\n}\nreturn out;"
       },
       "id": "cr-decide",
       "name": "Decide outcome",
@@ -666,6 +666,127 @@
         4820,
         360
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cr-runner-if",
+              "leftValue": "={{$json.needs_runner}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cr-runner-if",
+      "name": "Needs runner action?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2180,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{$('Needs runner action?').item.json.runner_url+$('Needs runner action?').item.json.runner_path}}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "cr-runner-action",
+      "name": "Request question claim or release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        40
+      ],
+      "onError": "continueRegularOutput",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Needs runner action?').item.json.owner+'/'+$('Needs runner action?').item.json.repo+'/issues/'+$('Needs runner action?').item.json.number+'/comments?per_page=100'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "cr-reread",
+      "name": "Re-read Issue comments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plans=$('Needs runner action?').all().map(x=>x.json),actions=$('Request question claim or release').all(),out=[];\nfor(const [n,r] of $input.all().entries()){\n  const ix=r.pairedItem?.item??n,p=plans[ix],a=actions[ix]?.json,cs=r.json.body; if(!p||!a)continue;\n  if(r.json.statusCode!==200||!Array.isArray(cs)||cs.length>=100)continue;\n  if(p.action==='question'){\n    const marker=p.question_comment.split('\\n')[0];\n    const present=cs.some(c=>String(c.body||'').startsWith(marker)&&String(c.user?.id)===p.product_owner_id&&c.user?.type==='User');\n    // Publish only while holding the runner's publication lease and after a fresh duplicate check.\n    if(!present&&a.statusCode!==200)continue;\n    out.push({json:{...p,should_update:true,comment_body:present?'':p.question_comment},pairedItem:{item:n}});\n  } else if(a.statusCode===200&&a.body?.status==='failed'){\n    const reason=String(a.body.error?.code||'unknown').replace(/[^a-z_]/g,'').slice(0,64);\n    out.push({json:{...p,should_update:true,labels:[...p.labels.filter(x=>!x.startsWith('factory:')&&x!=='agent-question'),'factory:stuck'],comment_body:p.has_stuck?'':'<!-- basic-a:collect-stuck:'+p.sid+':'+p.run_id+' -->\\n## Waiting execution ended\\nRun ID: '+p.run_id+'\\nReason: '+reason+'\\nThe runner confirmed that this run can no longer continue and released the development slot. The Issue was moved to Stuck for human inspection.'},pairedItem:{item:n}});\n  }\n}\nreturn out;"
+      },
+      "id": "cr-question",
+      "name": "Plan question or release",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2840,
+        40
+      ]
     }
   ],
   "connections": {
@@ -768,7 +889,7 @@
         ],
         [
           {
-            "node": "Needs comment?",
+            "node": "Needs runner action?",
             "type": "main",
             "index": 0
           }
@@ -927,6 +1048,57 @@
           }
         ],
         []
+      ]
+    },
+    "Needs runner action?": {
+      "main": [
+        [
+          {
+            "node": "Request question claim or release",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request question claim or release": {
+      "main": [
+        [
+          {
+            "node": "Re-read Issue comments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-read Issue comments": {
+      "main": [
+        [
+          {
+            "node": "Plan question or release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan question or release": {
+      "main": [
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
