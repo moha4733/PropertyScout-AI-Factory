@@ -17,6 +17,15 @@ import uuid
 MARKER = 'FACTORY_RUNNER_PROCESS_TOKEN'
 
 
+# macOS starts Spotlight importers (children of launchd, pid 1) for files an agent writes. pid 1 belongs to root, so it is
+# absent from this same-user census and such a helper would stay "unattributed" and fail every cleanup. Only these exact,
+# system-protected executables, and only as direct children of launchd, are treated as unrelated. Everything else that
+# cannot be attributed still fails closed.
+LAUNCHD_HELPERS = frozenset({
+    '/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared',
+})
+
+
 class CleanupUnverified(RuntimeError):
     pass
 
@@ -48,6 +57,7 @@ class Census:
             self.lib.proc_listpids.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_int]
             self.lib.proc_pidinfo.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
                                              ctypes.c_void_p, ctypes.c_int]
+            self.lib.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
             self.libc = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
             self.libc.sysctl.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_uint,
                                         ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t),
@@ -94,6 +104,14 @@ class Census:
             return Entry(pid, int(fields[1]), fields[19], fields[0] == 'Z')
         except FileNotFoundError:
             return None
+
+    def path(self, pid):
+        """Absolute executable path of a live process, or None when it cannot be read."""
+        if sys.platform != 'darwin':
+            return None
+        buffer = ctypes.create_string_buffer(4096)
+        length = self.lib.proc_pidpath(pid, buffer, ctypes.sizeof(buffer))
+        return buffer.value.decode('utf-8', 'replace') if length > 0 else None
 
     def marked(self, entry, token):
         # Never retain/log argv, environment or credential values.
@@ -150,6 +168,10 @@ class Supervisor:
                         target.add(entry.identity)
                         del pending[pid]
                         changed = True
+            for pid, entry in list(pending.items()):
+                if entry.parent == 1 and self.census.path(pid) in LAUNCHD_HELPERS:
+                    self.unrelated.add(entry.identity)
+                    del pending[pid]
             live = [e for e in entries.values() if not e.zombie and e.identity in self.owned]
             return live, list(pending.values())
         except Exception:
