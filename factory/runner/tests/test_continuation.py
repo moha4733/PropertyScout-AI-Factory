@@ -4,6 +4,9 @@ import json
 import threading
 import time
 import unittest
+from unittest.mock import patch
+
+from factory.runner import validation
 
 from factory.runner.service import HTTPServer, Runner
 from factory.runner.tests import host_noise, test_runner as base
@@ -85,9 +88,14 @@ class ContinuationTests(base.RunnerTests):
         self.answer(job)
         self.restart()  # the session context survives a runner restart while waiting
         self.mode('success')
-        status, body = self.go(job['question_id'], 201)
-        self.assertEqual((status, body['run_id']), (202, RUN), body)
-        done = self.settle()
+        with patch.object(validation, 'validate', wraps=validation.validate) as validate:
+            status, body = self.go(job['question_id'], 201)
+            self.assertEqual((status, body['run_id']), (202, RUN), body)
+            done = self.settle()
+            self.assertEqual(done['validation']['status'], 'not_applicable')
+            self.restart()
+            self.assertEqual(self.result()['validation'], done['validation'])
+            validate.assert_called_once()
         self.assertEqual((done['status'], done['branch'], done['base_commit'], done['question']),
                          ('succeeded', job['branch'], job['base_commit'], None), done)
         first, second = self.launches()

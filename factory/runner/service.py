@@ -19,13 +19,14 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from . import validation
 from .approval import CREDENTIAL, ApprovalError, ApprovalUnavailable, GitHubApproval, find_answer
-from .processes import Supervisor, MARKER
+from .processes import CleanupUnverified, Supervisor, MARKER
 
 ACTIVE = {'queued', 'running'}
 WAITING = 'waiting_for_human'
 # Internal bookkeeping that is never returned over HTTP.
-HIDDEN = {'session_id', 'spec_digest', 'questions', 'claim'}
+HIDDEN = {'session_id', 'spec_digest', 'questions', 'claim', 'validation_fingerprint'}
 MAX_QUESTIONS = 10
 SESSION_ID = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 CONTROLS = ('Do not read credentials, change the base branch, approve/merge PRs, push, or run background services. '
@@ -530,6 +531,19 @@ class Runner:
                     or self._git(self.config.repo_path, 'symbolic-ref', 'HEAD') != 'refs/heads/main'):
                 outcome, error = 'failed', {'code': 'branch_violation', 'message': 'Branch isolation check failed; operator inspection required'}
                 self.recovery_required = True
+            if outcome == 'succeeded':
+                result, flags, binding, error = validation.validate(
+                    worktree, base, self.sanitize, self._stop,
+                    (self.config.repo_path, self.config.state_dir, self.config.work_root),
+                )
+                job.update(validation=result, flags=flags, validation_fingerprint=binding)
+                if error:
+                    outcome = 'failed'
+        except CleanupUnverified:
+            self.recovery_required = True
+            outcome = 'failed'
+            error = {'code': 'validation_error', 'message': 'Validation process cleanup could not be verified'}
+            job.update(validation={'status': 'error', 'profiles': [], 'commands': []}, flags=[])
         except FileNotFoundError:
             error = {'code': 'codex_missing', 'message': 'Configured Codex executable is unavailable'}
         except ApprovalError:
@@ -609,7 +623,8 @@ class Runner:
         delivery = job['delivery']
         return {'run_id': job['run_id'], 'branch': job['branch'], 'base_commit': job['base_commit'],
                 'commit': delivery['commit'], 'files_changed': delivery['files_changed'],
-                'changes': delivery['changes'], 'delivered': delivery['state'] == 'pushed', 'tests': None}
+                'changes': delivery['changes'], 'delivered': delivery['state'] == 'pushed', 'tests': None,
+                'validation': job['validation'], 'flags': job.get('flags', [])}
 
     def _changes(self, work, base, commit):
         """Summary derived only from Git: per-file status and line counts between the base and the commit."""
@@ -639,10 +654,11 @@ class Runner:
                 job = row[1]
                 if self.recovery_required or self._stop.is_set():
                     raise RequestError(503, 'recovery_required', 'Runner stopped or operator recovery required')
+                binding = job.get('validation_fingerprint')
+                if not binding or job.get('validation', {}).get('status') not in {'passed', 'not_applicable'}:
+                    raise RequestError(409, 'validation_required', 'The execution requires successful validation')
                 if job['status'] != 'succeeded' or not job.get('base_commit'):
                     raise RequestError(409, 'not_deliverable', 'Only a succeeded execution can be delivered')
-                if job.get('delivery', {}).get('state') == 'pushed':
-                    return self._delivery_view(job)
             branch, base = job['branch'], job['base_commit']
             work = self.config.work_root / run_id
             try:
@@ -652,6 +668,15 @@ class Runner:
                         or self._git(self.config.repo_path, 'rev-parse', 'refs/heads/main^{commit}') != base
                         or self._git(self.config.repo_path, 'symbolic-ref', 'HEAD') != 'refs/heads/main'):
                     raise RequestError(409, 'branch_violation', 'Branch isolation check failed; delivery refused')
+                deadline = time.monotonic() + 30
+                try:
+                    matches = validation.fingerprint(validation.snapshot(work, deadline)) == binding
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    matches = False
+                if not matches:
+                    raise RequestError(409, 'validation_required', 'Worktree contents changed after validation')
+                if job.get('delivery', {}).get('state') == 'pushed':
+                    return self._delivery_view(job)
                 safe = ['-c', 'core.hooksPath=' + os.devnull, '-c', 'commit.gpgsign=false']
                 identity = 'factory-runner@users.noreply.github.com'
                 recorded = job.get('delivery', {}).get('commit')
@@ -662,18 +687,24 @@ class Runner:
                     if head != recorded or dirty:
                         raise RequestError(409, 'delivery_conflict', 'The worktree changed after the delivery commit was recorded')
                     commit = recorded
+                    if validation.fingerprint(validation.tree(work, commit, deadline)) != binding:
+                        raise RequestError(409, 'validation_required', 'Recorded commit differs from validation')
                 else:
                     if head != base and (dirty or self._git(work, 'log', '-1', '--format=%ae') != identity
                                          or self._git(work, 'rev-list', '--count', base + '..HEAD') != '1'):
                         raise RequestError(409, 'delivery_conflict', 'Unexpected commits or changes in the task worktree')
                     if dirty:
                         self._git(work, *safe, 'add', '-A')
+                        if validation.fingerprint(validation.staged(work, deadline)) != binding:
+                            raise RequestError(409, 'validation_required', 'Staged contents differ from validation')
                         self._git(work, *safe, '-c', 'user.name=Factory Runner', '-c', 'user.email=' + identity,
                                   'commit', '--no-verify', '-m', 'Automated implementation for run ' + run_id)
                     commit = self._git(work, 'rev-parse', 'HEAD')
                     if commit == base:
                         raise RequestError(409, 'no_changes', 'The execution produced no changes to deliver')
                     self._git(work, 'merge-base', '--is-ancestor', base, commit)
+                    if validation.fingerprint(validation.tree(work, commit, deadline)) != binding:
+                        raise RequestError(409, 'validation_required', 'Delivery commit differs from validation')
                     changes = self._changes(work, base, commit)
                     job['delivery'] = {'state': 'committed', 'commit': commit,
                                        'files_changed': changes['file_count'], 'changes': changes}
@@ -782,7 +813,7 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r'/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,63})(/result)?', url.path)
             if self.command == 'GET' and match:
                 job = self.server.runner.get(match[1])
-                hidden = HIDDEN if match[2] else HIDDEN | {'summary', 'question', 'question_id', 'error', 'exit_code'}
+                hidden = HIDDEN if match[2] else HIDDEN | {'summary', 'question', 'question_id', 'error', 'exit_code', 'validation', 'flags'}
                 job = {k: v for k, v in job.items() if k not in hidden}
                 self.send_json(200, job)
                 return

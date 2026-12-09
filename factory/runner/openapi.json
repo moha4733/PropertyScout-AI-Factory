@@ -349,7 +349,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Currently available run record",
+            "description": "Currently available run record. Validation failures use no_changes, validation_no_tests, validation_failed, validation_timeout, or validation_error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -479,7 +479,7 @@
             }
           },
           "409": {
-            "description": "not_deliverable, no_changes, branch_violation or delivery_conflict (unexpected worktree change after the commit was recorded)",
+            "description": "validation_required for missing validation or changed contents. Other conflicts include not_deliverable, no_changes, branch_violation, and delivery_conflict.",
             "content": {
               "application/json": {
                 "schema": {
@@ -943,6 +943,16 @@
                 ],
                 "pattern": "^q[1-9][0-9]?-[0-9a-f]{8}$",
                 "description": "Persistent identifier of the outstanding question."
+              },
+              "validation": {
+                "$ref": "#/components/schemas/Validation"
+              },
+              "flags": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "$ref": "#/components/schemas/ValidationFlag"
+                }
               }
             }
           }
@@ -981,7 +991,9 @@
           "files_changed",
           "delivered",
           "tests",
-          "changes"
+          "changes",
+          "validation",
+          "flags"
         ],
         "properties": {
           "run_id": {
@@ -1007,7 +1019,7 @@
               "object",
               "null"
             ],
-            "description": "Always null: the runner does not execute or record tests."
+            "description": "Legacy field. See validation for command results."
           },
           "changes": {
             "type": "object",
@@ -1072,6 +1084,129 @@
                 "type": "integer"
               }
             }
+          },
+          "validation": {
+            "$ref": "#/components/schemas/Validation"
+          },
+          "flags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/ValidationFlag"
+            }
+          }
+        }
+      },
+      "Validation": {
+        "type": "object",
+        "description": "Runner-owned validation of an isolated worktree copy. Application runs node --test with explicit test files. Factory compiles Python, parses changed JSON, and runs changed unittest modules. Executable checks require macOS sandbox-exec. Symlinks and unsupported names can prevent validation.",
+        "required": [
+          "status",
+          "profiles",
+          "commands"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "not_applicable",
+              "failed",
+              "timeout",
+              "error"
+            ]
+          },
+          "profiles": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "type": "string",
+              "enum": [
+                "application",
+                "factory"
+              ]
+            }
+          },
+          "commands": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "status",
+                "exit_code",
+                "duration",
+                "output_tail"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "application_tests",
+                    "factory_compile",
+                    "factory_json",
+                    "factory_tests"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "timeout",
+                    "error"
+                  ]
+                },
+                "exit_code": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Duration in seconds."
+                },
+                "output_tail": {
+                  "type": "string",
+                  "maxLength": 4096,
+                  "description": "Sanitized tail bounded to 4096 UTF-8 bytes."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ValidationFlag": {
+        "type": "object",
+        "description": "Advisory flag for a change to an existing test or a path under .github/. Exact-content test renames can be marked R.",
+        "required": [
+          "type",
+          "path",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "existing_test",
+              "github"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "A",
+              "M",
+              "D",
+              "R"
+            ]
           }
         }
       }

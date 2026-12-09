@@ -98,3 +98,18 @@ No AI tokens, real GitHub writes by the factory, production n8n changes or deplo
 ## Not verified
 
 A live model run, execution of agent shell commands inside a persisted session, Linux, and any deployed or production n8n run.
+
+## Independent validation verification
+
+The runner profile table and operating limits are documented in README.md. The API schema describes the validation record, error codes, delivery gate, and advisory flags.
+
+| Check in this worktree | Result |
+| --- | --- |
+| Focused validation and process-supervision tests | 14 passed. Two native sandbox tests skipped because this workspace denies nested `sandbox-exec`. |
+| Factory approval, exclusions, PR tracking, refinement, and workflow export tests | 42 passed. |
+| Collect Results validation failure decision | The existing workflow selected Stuck, preserved the unrelated label, sanitized the explanation, and requested no delivery. |
+| Host-noise tests | Blocked by the workspace denying launch of `ps`. |
+| Runner and factory integration suites requiring loopback services or Git pushes | Unrun under the task controls. |
+| OpenAPI JSON parsing and `git diff --check` | Passed. |
+
+The focused tests exercise Git-backed file detection, the command environment and timeout, flagging, symlink rejection, the bounded result, and delivery refusal for absent validation or changed contents. The conditional native tests cover application pass, failure and timeout, as well as denied reads and writes from Python. They require a host that permits `sandbox-exec`.
