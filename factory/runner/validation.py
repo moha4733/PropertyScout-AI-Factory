@@ -196,20 +196,20 @@ def sandbox(runtime, plan, protected):
         executables[argv[0]] = str(Path(executable).resolve())
     # Allow only the snapshot, its runtime directories and system runtime files.
     roots = ['/System/Library', '/usr/lib', '/usr/share', '/Library/Developer/CommandLineTools']
-    python_binary = executables.get('python3')
-    if python_binary:
-        roots.append(str(Path(sys.base_prefix) / 'lib'))
-    paths = ' '.join(f'(subpath {json.dumps(path)})' for path in [str(runtime), *roots])
+    # The interpreter's own installation (framework dylib, launcher app, standard library) may be read
+    # and executed; nothing else outside the roots above is readable.
+    prefixes = [str(Path(sys.base_prefix).resolve())] if 'python3' in executables else []
+    paths = ' '.join(f'(subpath {json.dumps(path)})' for path in [str(runtime), *roots, *prefixes])
     binaries = ' '.join(f'(literal {json.dumps(path)})' for path in sorted(set(executables.values())))
+    interpreter = ' '.join(f'(subpath {json.dumps(path)})' for path in prefixes)
     protected_paths = ' '.join(f'(subpath {json.dumps(str(path.resolve()))})' for path in protected)
-    policy = runtime / 'validation.sb'
-    policy.write_text(
+    policy = (
         '(version 1)\n(deny default)\n'
-        '(allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name "kern.osrelease") '
-        '(sysctl-name "kern.ostype") (sysctl-name "kern.osversion") '
-        '(sysctl-name "kern.boottime"))\n(allow process-fork)\n'
+        '(allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name-prefix "kern."))\n(allow process-fork)\n'
+        # Path resolution needs the root directory and metadata (never contents) of other paths.
+        '(allow file-read-metadata)\n(allow file-read* (literal "/"))\n'
         '(allow signal (target same-sandbox))\n'
-        f'(allow process-exec {binaries})\n'
+        f'(allow process-exec {binaries} {interpreter})\n'
         f'(allow file-read* {paths} {binaries} (literal "/dev/null") (literal "/dev/urandom"))\n'
         f'(allow file-write* (subpath {json.dumps(str(runtime / "copy"))}) '
         f'(subpath {json.dumps(str(runtime / "home"))}) (subpath {json.dumps(str(runtime / "tmp"))}))\n'
@@ -300,7 +300,7 @@ def validate(work, base, sanitize, stop, protected=()):
                     for command_id, args in plan:
                         start = time.monotonic()
                         status, exit_code, output = run_command(
-                            [launcher, '-f', policy, executables[args[0]], *args[1:]],
+                            [launcher, '-p', policy, executables[args[0]], *args[1:]],
                             runtime, deadline, stop)
                         clean = sanitize(output).encode('utf-8', 'replace')[-OUTPUT_LIMIT:]
                         result['commands'].append({

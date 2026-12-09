@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import shutil
+import socket
 import tempfile
 import threading
 from types import SimpleNamespace
@@ -154,15 +155,20 @@ console.log(JSON.stringify(output[0].json));
         self.assertNotIn('fake-token', outcome['comment_body'])
 
     def require_sandbox(self):
+        """The native tests must run on the supported macOS host; only an explicit opt-out may skip them."""
         probe = subprocess.run(['/usr/bin/sandbox-exec', '-p', '(version 1)(deny default)'
                                 '(allow process-exec)(allow file-read*)', '/usr/bin/true'],
                                capture_output=True)
         if probe.returncode:
-            self.skipTest('sandbox-exec cannot launch in the test environment')
+            if os.environ.get('FACTORY_ALLOW_NATIVE_SANDBOX_SKIP') == '1':
+                self.skipTest('native sandbox tests skipped by explicit FACTORY_ALLOW_NATIVE_SANDBOX_SKIP=1')
+            self.fail('sandbox-exec cannot launch; the native sandbox tests are mandatory on macOS '
+                      '(set FACTORY_ALLOW_NATIVE_SANDBOX_SKIP=1 only in a nested-sandbox workspace)')
 
-    @unittest.skipUnless(sys.platform == 'darwin' and shutil.which('node'), 'requires sandbox-exec and Node.js')
+    @unittest.skipUnless(sys.platform == 'darwin', 'sandbox-exec exists only on macOS')
     def test_real_application_pass_fail_and_timeout(self):
         self.require_sandbox()
+        self.assertTrue(shutil.which('node', path=validation.PATH), 'Node.js is required on the validation host')
         base = self.git('write-tree')
         path = 'application/fixture.test.mjs'
         self.write(path, "import test from 'node:test'; test('pass', () => {});")
@@ -176,15 +182,21 @@ console.log(JSON.stringify(output[0].json));
             result, _, _, error = self.validate(base)
         self.assertEqual(error['code'], 'validation_timeout', result)
 
-    @unittest.skipUnless(sys.platform == 'darwin', 'requires macOS sandbox-exec')
+    @unittest.skipUnless(sys.platform == 'darwin', 'sandbox-exec exists only on macOS')
     def test_real_sandbox_filesystem_restrictions(self):
         self.require_sandbox()
         secret = self.root / 'host-data'
         secret.write_text('fixture-host-secret')
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+        listener.settimeout(0)
         original = self.write('factory/value.txt', 'original')
         self.write('factory/test_fixture.py', f"""
 import os
 from pathlib import Path
+import socket
 import unittest
 
 class SandboxTest(unittest.TestCase):
@@ -198,6 +210,10 @@ class SandboxTest(unittest.TestCase):
         link.symlink_to({str(secret)!r})
         with self.assertRaises(PermissionError):
             link.read_text()
+        client = socket.socket()
+        with self.assertRaises(OSError):
+            client.connect(('127.0.0.1', {listener.getsockname()[1]}))
+        client.close()
         self.assertFalse(Path('.git').exists())
         self.assertEqual(Path('factory/value.txt').read_text(), 'original')
         self.assertNotIn('FACTORY_GITHUB_TOKEN', os.environ)

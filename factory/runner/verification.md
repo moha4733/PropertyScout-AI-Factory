@@ -113,3 +113,17 @@ The runner profile table and operating limits are documented in README.md. The A
 | OpenAPI JSON parsing and `git diff --check` | Passed. |
 
 The focused tests exercise Git-backed file detection, the command environment and timeout, flagging, symlink rejection, the bounded result, and delivery refusal for absent validation or changed contents. The conditional native tests cover application pass, failure and timeout, as well as denied reads and writes from Python. They require a host that permits `sandbox-exec`.
+
+## Human-directed correction of the delivered ADV-01a branch
+
+The Product Owner's QA review of run `issue-38-7561492303` (commit `b209551`) found two blockers; the Product Owner directed a narrow correction on the same branch instead of a separate pull request (human intervention, outside the automatic run):
+
+- Every sandboxed command aborted (SIGABRT) on macOS: the profile lacked root-directory and metadata reads, `kern.*` sysctl reads (needed by `node:test`) and execution/reading of the Python framework prefix (Homebrew Python re-launches `Python.app`). Only those permissions were added; network, credential, secret and original-worktree denial are unchanged.
+- The existing source scan forbids `'-f'`; the sandbox is now started with `-p <policy text>`, so the guard is unchanged and no force/merge protection was weakened.
+- Native sandbox tests now fail instead of skipping on macOS (explicit opt-out only) and additionally prove loopback network denial and a delivery retry across runner restarts.
+
+| Check on the corrected branch (macOS, real sandbox-exec) | Result |
+| --- | --- |
+| Runner suite | 62 run, OK, 0 skipped |
+| Factory suite | 84 run, OK |
+| Sandbox probe (fake secrets, original worktree, network, env, symlinks, timeout, 5 MB output) | all isolation checks denied/bounded; see sanitized evidence |
