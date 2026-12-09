@@ -75,7 +75,7 @@ A repository-wide advisory service lock prevents two runner instances from using
 **Rules.** A waiting run keeps the single development slot (other submissions get 409). At most 10 questions per run. Each execution segment has its own 1,800-second deadline; waiting time is not counted.
 
 - `POST /tasks/{run_id}/continuation` `{"question_id","answer_comment_id"}`: re-verifies approval, withdrawal, specification digest and the answer, records it durably, then resumes in the same worktree and branch (202). The same answer again returns 202 without launching; another answer returns 409 `already_answered`. 403 `answer_invalid`/`approval_invalid` and 503 `approval_unavailable` leave the run waiting, as does a GitHub failure between admission and spawn. 409 `base_changed` (source `main` or the task branch moved) leaves it waiting for operator inspection; 409 `session_unavailable` ends it.
-- `POST /tasks/{run_id}/questions/{question_id}/claim`: 90-second publication lease.
+- `POST /tasks/{run_id}/questions/{question_id}/claim`: 90-second publication lease (response: `claimed_at`, `lease_seconds`). Collect Results posts only within the first two thirds of the lease and re-reads the comments first; a late or lost publication is found by its marker on the next poll.
 - `POST /tasks/{run_id}/release`: ends a waiting run only when GitHub positively shows the approval was withdrawn or replaced, the specification superseded, or the Issue closed.
 
 ### Branch delivery (`POST /tasks/{run_id}/delivery`)

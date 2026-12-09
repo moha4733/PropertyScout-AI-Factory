@@ -668,7 +668,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Exclusive publication lease granted (90 seconds)"
+            "description": "Exclusive publication lease granted (90 seconds); the body carries claimed_at and lease_seconds. Collect Results publishes only while at most two thirds of the lease has elapsed, so a stalled poll cannot post after another poll may hold the lease"
           },
           "401": {
             "description": "Unauthorized",

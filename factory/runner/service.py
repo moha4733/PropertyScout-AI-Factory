@@ -373,7 +373,8 @@ class Runner:
                 raise RequestError(409, 'publication_claimed', 'Another poll is publishing this question')
             job['claim'] = {'id': question_id, 'at': time.time()}
             self._save(job)
-            return {'run_id': run_id, 'question_id': question_id, 'claimed': True}
+            return {'run_id': run_id, 'question_id': question_id, 'claimed': True,
+                    'claimed_at': job['claim']['at'], 'lease_seconds': self.config.claim_seconds}
 
     def release(self, run_id):
         """End a waiting run only when GitHub positively shows it can no longer continue."""
@@ -436,6 +437,7 @@ class Runner:
                 codex_home = home / '.codex'
                 codex_home.mkdir(parents=True, mode=0o700, exist_ok=bool(answered))
                 os.chmod(home.parent, 0o700)
+                os.chmod(home, 0o700)
                 events = runtime / 'events.jsonl'
                 schema, result = runtime / 'schema.json', runtime / 'result.json'
                 schema.write_text(json.dumps(SCHEMA))

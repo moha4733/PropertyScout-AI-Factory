@@ -62,6 +62,18 @@ class ContinuationTests(base.RunnerTests):
         self.assertEqual((again['status'], again['question_id'], again['question']),
                          ('waiting_for_human', job['question_id'], job['question']))
 
+    def test_persisted_session_is_private_and_holds_no_credential_or_other_run(self):
+        self.ask()
+        sessions = self.config.state_dir / 'sessions'
+        self.assertEqual([p.name for p in sessions.iterdir()], [RUN])
+        for path in [sessions, sessions / RUN, sessions / RUN / '.codex']:
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700, path)
+        self.assertFalse(any(p.name == 'auth.json' for p in sessions.rglob('*')))
+        key = self.config.codex_api_key.encode()
+        self.assertFalse(any(p.is_file() and key in p.read_bytes() for p in sessions.rglob('*')))
+        self.assertEqual(self.request(data=self.payload('other-run'))[0], 409)  # slot held: no second session
+        self.assertEqual([p.name for p in sessions.iterdir()], [RUN])
+
     def restart(self):
         self.runner.close()
         self.runner = Runner(self.config)
@@ -223,6 +235,48 @@ class ContinuationTests(base.RunnerTests):
         self.mode('success')
         self.assertEqual(self.go(job['question_id'], 201)[0], 202)
         self.assertEqual(self.settle()['status'], 'succeeded')
+
+    def test_answer_edit_or_withdrawal_between_admission_and_spawn_launches_nothing(self):
+        job = self.ask()
+        self.publish(job)
+        answer = self.answer(job)
+        real = self.runner.approvals.verify
+        for number, change in enumerate([lambda: answer.update(updated_at='2026-01-02T00:00:00+00:00'),
+                                         lambda: self.say(230, 'factory withdraw 102')]):
+            calls = []
+
+            def late(request, change=change, calls=calls):
+                calls.append(request)
+                if len(calls) == 2:
+                    change()  # happens after admission, before the Codex process is spawned
+                return real(request)
+
+            self.runner.approvals.verify = late
+            self.assertEqual(self.go(job['question_id'], 201)[0], 202)
+            after = self.settle()
+            self.assertEqual((after['status'], after['question_id']), ('waiting_for_human', job['question_id']), number)
+            self.assertEqual(len(self.launches()), 1, number)
+            self.assertEqual(self.go(job['question_id'], 201)[0], 403)  # still rejected on the next attempt
+            if number == 0:
+                answer['updated_at'] = answer['created_at']  # restore the unedited answer
+        self.runner.approvals.verify = real
+
+    def test_each_execution_segment_has_its_own_deadline_and_waiting_time_is_not_counted(self):
+        self.mode('question', 0.5)
+        self.runner.config = replace(self.config, timeout_seconds=1.0)
+        self.assertEqual(self.request()[0], 202)
+        job = self.settle()
+        self.assertEqual(job['status'], 'waiting_for_human')
+        self.publish(job)
+        self.answer(job)
+        time.sleep(1.1)  # waiting alone exceeds the deadline
+        self.mode('success', 0.5)  # active time of both segments together (about 1.0s+) exceeds it
+        self.assertEqual(self.go(job['question_id'], 201)[0], 202)
+        self.assertEqual(self.settle()['status'], 'succeeded')
+        # ...while a single segment that exceeds it still ends as timed out.
+        self.mode('hang')
+        self.assertEqual(self.request(data=self.payload('run-2'))[0], 202)
+        self.assertEqual(self.settle('run-2')['error']['code'], 'timeout')
 
     def test_failed_timed_out_and_interrupted_continuations_are_terminal(self):
         for mode, expected, code in [('fail', 'failed', 'codex_failed'), ('hang', 'timed_out', 'timeout'),

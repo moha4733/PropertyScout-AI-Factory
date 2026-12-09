@@ -192,12 +192,26 @@ class AgentQuestionTests(QuestionBase):
         self.assertFalse(self.collect(abort_after='Request question claim or release')['ok'])  # leased, not posted
         self.ok(self.collect())
         self.assertEqual((self.records('question'), self.labels), ([], ['factory:building']))
-        self.runner.config = replace(self.config, claim_seconds=0)  # the lease expires
+        self.runner.config = replace(self.config, claim_seconds=3)
+        time.sleep(3.1)  # the lease expires
         self.assertFalse(self.collect(abort_after='Post Issue comment')['ok'])
         self.assertEqual((len(self.records('question')), self.labels), (1, ['factory:building']))
         self.ok(self.collect())  # restores the lifecycle without a second comment
         self.assertEqual((len(self.records('question')), self.labels),
                          (1, ['agent-question', 'factory:waiting-for-you']))
+
+    def test_delayed_poll_does_not_publish_after_its_lease_is_nearly_over(self):
+        self.start_automatic('question')
+        self.finish()
+        genuine = self.runner.claim
+        self.runner.claim = lambda *a: {**genuine(*a), 'claimed_at': time.time() - 70}  # a stalled poll
+        self.ok(self.collect())
+        self.runner.claim = genuine
+        self.assertEqual((self.records('question'), self.labels), ([], ['factory:building']))
+        self.runner.config = replace(self.config, claim_seconds=3)
+        time.sleep(3.1)
+        self.ok(self.collect())  # a prompt poll holding a fresh lease publishes exactly once
+        self.assertEqual(len(self.records('question')), 1)
 
     def test_concurrent_collection_publishes_once(self):
         self.start_automatic('question')
