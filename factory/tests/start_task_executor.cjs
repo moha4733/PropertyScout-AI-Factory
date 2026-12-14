@@ -21,7 +21,7 @@ function lookup(index) {
   return name => {
     if (!out[name]) throw new Error('Node has not run: ' + name);
     const items = out[name];
-    return { first: () => items[0], last: () => items[items.length - 1], all: () => items,
+    return { first: () => items[0], last: () => items[items.length - 1], all: () => items, itemMatching: i => items[i],
              item: items[Math.min(index, items.length - 1)] };
   };
 }
@@ -58,8 +58,13 @@ async function run(name, items) {
     Object.assign(json, cfg.inputs || {}); // test configuration overrides (placeholders, flags, URLs)
     outputs = [[{ json }]];
   } else if (t === 'code') {
-    const $ = lookup(0), input = { all: () => items, first: () => items[0] };
-    outputs = [new Function('$', '$input', node.parameters.jsCode)($, input)];
+    const $ = lookup(0), input = { all: () => items, itemMatching: i => items[i], first: () => items[0] };
+    if (node.parameters.mode === 'runOnceForEachItem') {
+      const execute = new Function('$', '$input', '$json', node.parameters.jsCode);
+      outputs = [items.map((item, i) => execute(lookup(i), { item }, item.json))];
+    } else {
+      outputs = [new Function('$', '$input', node.parameters.jsCode)($, input)];
+    }
   } else if (t === 'httpRequest') {
     const res = []; for (const [i, item] of items.entries()) res.push(...await http(node, item, i)); outputs = [res];
   } else if (t === 'if') {
