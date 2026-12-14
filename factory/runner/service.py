@@ -574,6 +574,12 @@ class Runner:
             except Exception:
                 self.recovery_required = True
                 outcome, error = 'failed', {'code': 'cleanup_failed', 'message': 'Process cleanup requires operator intervention'}
+                try:
+                    details = supervisor.diagnostics()
+                except Exception:
+                    details = []
+                if details:
+                    error['details'] = details
             if base is not None:
                 try:
                     if (self._git(self.config.repo_path, 'rev-parse', 'refs/heads/main^{commit}') != base

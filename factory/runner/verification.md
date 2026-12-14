@@ -127,3 +127,13 @@ The Product Owner's QA review of run `issue-38-7561492303` (commit `b209551`) fo
 | Runner suite | 62 run, OK, 0 skipped |
 | Factory suite | 84 run, OK |
 | Sandbox probe (fake secrets, original worktree, network, env, symlinks, timeout, 5 MB output) | all isolation checks denied/bounded; see sanitized evidence |
+
+## Cleanup diagnostics and cfprefsd (human-directed correction, 2026-12-14)
+
+Run `issue-41-7700316811` ended `cleanup_failed` after a continuation segment (exit code 0, validation not reached). Process evidence: a `/usr/sbin/cfprefsd agent` process with parent 1 started about 3 seconds after the continuation began and was still alive afterwards, while the other launchd helpers predated the run. `cfprefsd` is therefore the **suspected** cause; this was not confirmed from runner logs, because the runner recorded no description of unattributed processes. The change adds the exact path `/usr/sbin/cfprefsd` (direct child of launchd only, ownership and marker still first) and bounded diagnostics (`error.details`: pid, parent, executable path; at most 5; no arguments, environment or credentials). Tests: `factory/runner/tests/test_processes.py` (18 tests: exact path and parent, marker and descendant precedence, owned process at the exception path still signalled, bounded and sanitized diagnostics).
+
+Results on the Product Owner account: runner suite 74 tests OK, 0 skipped.
+
+## Validation sandbox: /dev/null write (human-directed correction, 2026-12-14)
+
+Independent validation of the preserved ADV-01b worktree failed with 13 errors, `PermissionError: [Errno 1] Operation not permitted: '/dev/null'`, because Python `subprocess` with `DEVNULL` opens `/dev/null` read-write and the profile allowed only reads. The profile now additionally allows writing the literal path `/dev/null` and nothing else. Regression test `test_real_sandbox_allows_subprocess_devnull_only` runs a subprocess with all three streams on `DEVNULL` inside the real sandbox, and asserts that writing another host file and `/dev/zero` is still denied; it fails without the change.

@@ -194,6 +194,26 @@ console.log(JSON.stringify(output[0].json));
         self.assertIsNone(error, result)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'sandbox-exec exists only on macOS')
+    def test_real_sandbox_allows_subprocess_devnull_only(self):
+        self.require_sandbox()
+        other = self.root / 'host-file'
+        other.write_text('fixture')
+        self.write('factory/test_devnull.py', "import subprocess, sys, unittest\n\n"
+                   "class DevNullTest(unittest.TestCase):\n"
+                   "    def test_subprocess_devnull(self):\n"
+                   "        done = subprocess.run([sys.executable, '-c', 'pass'], stdin=subprocess.DEVNULL,\n"
+                   "                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                   "        self.assertEqual(done.returncode, 0)\n"
+                   "        with open('/dev/null', 'r+b'):\n"
+                   "            pass\n"
+                   f"        with self.assertRaises(PermissionError):\n"
+                   f"            open({str(other)!r}, 'r+b')\n"
+                   "        with self.assertRaises(PermissionError):\n"
+                   "            open('/dev/zero', 'wb')\n")
+        result, _, _, error = self.validate(self.git('write-tree'))
+        self.assertIsNone(error, result)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'sandbox-exec exists only on macOS')
     def test_real_sandbox_filesystem_restrictions(self):
         self.require_sandbox()
         secret = self.root / 'host-data'

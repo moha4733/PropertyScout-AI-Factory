@@ -214,6 +214,8 @@ def sandbox(runtime, plan, protected):
         '(allow signal (target same-sandbox))\n'
         f'(allow process-exec {binaries} {interpreter})\n'
         f'(allow file-read* {paths} {binaries} (literal "/dev/null") (literal "/dev/urandom"))\n'
+        # Subprocess DEVNULL opens /dev/null read-write; this one device is the only host path that may be written.
+        '(allow file-write* (literal "/dev/null"))\n'
         f'(allow file-write* (subpath {json.dumps(str(runtime / "copy"))}) '
         f'(subpath {json.dumps(str(runtime / "home"))}) (subpath {json.dumps(str(runtime / "tmp"))}))\n'
         f'(deny file-read* file-write* {protected_paths})\n'
