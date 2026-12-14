@@ -1,0 +1,491 @@
+{
+  "observed_at_utc": "2026-11-26T14:15:17.108976+00:00",
+  "repository": "moha4733/PropertyScout-AI-Factory-T004-Test",
+  "factory_source_revision": "fcd85f8fdb857981383f81b7c5e995c56e1dd68a",
+  "issue": {
+    "number": 1,
+    "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1",
+    "state": "closed",
+    "closed_at": "2026-11-26T00:04:22Z"
+  },
+  "lifecycle_labels": [
+    "factory:done"
+  ],
+  "pull_request": {
+    "number": 2,
+    "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/pull/2",
+    "state": "closed",
+    "merged": true,
+    "merged_at": "2026-11-26T00:04:20Z",
+    "merge_commit_sha": "4bfeb631e7dee10c8fc2809a29b717a764254d87",
+    "body": "Create `factory-demo/README.md` with the exact text approved in specification comment 7177760412.\n\nCloses #1\n\nValidation:\n- Exactly one added file: `factory-demo/README.md`.\n- Exact UTF-8 byte comparison passed: 221 bytes, LF line endings, one final newline.\n- Branch diff whitespace check passed.\n\nManual Codex run: `basic-a-demo-1`\nFeature branch: `factory/basic-a-demo-1`\nApproved handoff: https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7178076563\n\nHuman review and merge remain pending. The previously empty repository was initialized with an empty base commit; that commit adds no files.\n"
+  },
+  "pr_author": "moha4733",
+  "merged_by": "moha4733",
+  "head_branch": "factory/basic-a-demo-1",
+  "head_commit": "77eb172194e3c36951d12f4ecde0474a72320b29",
+  "base_branch": "main",
+  "github_formal_reviews": [],
+  "human_review_reported_in_conversation": true,
+  "changed_files": [
+    {
+      "filename": "factory-demo/README.md",
+      "status": "added",
+      "additions": 3,
+      "deletions": 0
+    }
+  ],
+  "merged_file_verification": {
+    "path": "factory-demo/README.md",
+    "byte_count": 221,
+    "exact_approved_content": true,
+    "content": "# Basic A Factory Demo\n\nThis file was created through the PropertyScout AI Software Factory to demonstrate the Basic A lifecycle, including AI refinement, human approval, manual Codex implementation, and human PR review.\n"
+  },
+  "issue_comments": [
+    {
+      "id": 7177656708,
+      "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177656708",
+      "body": "<!-- basic-a:spec -->\n## Refinement draft: Refined Demo Artifact Creation\n\nThis draft is based on the current Issue body. Review the latest draft before approval. To approve this exact current specification, comment `factory approve <spec-comment-id>` using the numeric ID in this comment URL. A later refinement creates a new comment ID and requires fresh approval.\n\n**Model:** llama3.2:3b · **Prompt:** revision 1\n\n### User benefit\n- Validate the factory lifecycle through a manual demo artifact\n\n### Scope\n- Create a demo artifact in the factory-demo repository\n- Use the manual Codex handoff process\n\n### Exclusions\n- PropertyScout application and production resources\n\n### Assumptions\n- The demo text is agreed upon by the team\n\n### Dependencies\n- Manual Codex handoff process\n\n### Edge cases\n- What if the demo text is not agreed upon?\n\n### Acceptance criteria\n- **AC-01** The file exists with the agreed demo text — Verify: Manual review\n- **AC-02** The change is delivered through a PR that closes this Issue — Verify: Automated PR review\n \n### Open questions\n- How will the demo artifact be used to validate the factory lifecycle?\n- What are the potential risks associated with manual demo artifact creation?",
+      "created_at": "2026-11-25T23:30:29Z",
+      "updated_at": "2026-11-25T23:30:29Z"
+    },
+    {
+      "id": 7177760412,
+      "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177760412",
+      "body": "<!-- basic-a:spec -->\n## Revised specification: Basic A Factory Demo\n\nThis revision applies the Product Owner's explicit feedback to the earlier AI refinement draft. Prepared by the agent for human review; approval is pending. It supersedes the earlier draft and its open questions.\n\n### User benefit\nDemonstrate the Basic A lifecycle through AI refinement, human approval, manual Codex implementation, and human PR review using Issue #1 and its linked Pull Request.\n\n### Scope\nCreate exactly one file: `factory-demo/README.md` inside the existing repository `moha4733/PropertyScout-AI-Factory-T004-Test`. `factory-demo` is a directory, not a separate repository.\n\nThe file must contain exactly the following Markdown, encoded as UTF-8 with LF line endings and one final newline:\n\n```markdown\n# Basic A Factory Demo\n\nThis file was created through the PropertyScout AI Software Factory to demonstrate the Basic A lifecycle, including AI refinement, human approval, manual Codex implementation, and human PR review.\n```\n\n### Exclusions\n- Do not create a new repository.\n- Do not create or modify any file other than `factory-demo/README.md` in the implementation PR.\n- Do not modify the PropertyScout application or production resources.\n\n### Assumptions and dependencies\n- The Product Owner has specified the exact path and text above.\n- Implementation starts only after approval of this specification and the manual Codex handoff.\n- Work uses an isolated feature branch and a Pull Request for human review and merge.\n\n### Edge cases\nDifferences in capitalization, punctuation, wording, blank lines, file path, or the final newline fail exact-content verification. Any additional changed file fails the scope criterion.\n\n### Acceptance criteria\n- **AC-01 — Exact path and scope:** The implementation PR adds only `factory-demo/README.md` inside the existing test repository. Verify the PR file list and branch diff contain exactly this one added file. No new repository is created.\n- **AC-02 — Exact content:** The file matches the Markdown block above byte for byte, using UTF-8, LF line endings, and one final newline. Verify by exact byte comparison with the approved text.\n- **AC-03 — Linked PR and human review:** The Pull Request targets the existing test repository's `main` branch and includes `Closes #1` in its body. Verify the PR metadata and body. Human PR review and merge are required before the Issue can reach Done.\n\n### Open questions\nNone. The Product Owner has resolved the path, content, scope, and PR-linkage decisions.\n\n### Approval\nReview this entire revision, then post an unedited comment `factory approve <spec-comment-id>`, using the numeric ID at the end of this comment's URL. This draft is not approval and does not authorize an implementation start by itself.\n",
+      "created_at": "2026-11-25T23:34:51Z",
+      "updated_at": "2026-11-25T23:34:51Z"
+    },
+    {
+      "id": 7177809064,
+      "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177809064",
+      "body": "factory approve 7177760412",
+      "created_at": "2026-11-25T23:36:54Z",
+      "updated_at": "2026-11-25T23:36:54Z"
+    },
+    {
+      "id": 7178076563,
+      "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7178076563",
+      "body": "<!-- basic-a:handoff:7177760412 -->\n## Approved task handoff\nIssue: #1\nCurrent specification comment: https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177760412\nApproved by Product Owner comment: https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177809064\n\n<!-- basic-a:spec -->\n## Revised specification: Basic A Factory Demo\n\nThis revision applies the Product Owner's explicit feedback to the earlier AI refinement draft. Prepared by the agent for human review; approval is pending. It supersedes the earlier draft and its open questions.\n\n### User benefit\nDemonstrate the Basic A lifecycle through AI refinement, human approval, manual Codex implementation, and human PR review using Issue #1 and its linked Pull Request.\n\n### Scope\nCreate exactly one file: `factory-demo/README.md` inside the existing repository `moha4733/PropertyScout-AI-Factory-T004-Test`. `factory-demo` is a directory, not a separate repository.\n\nThe file must contain exactly the following Markdown, encoded as UTF-8 with LF line endings and one final newline:\n\n```markdown\n# Basic A Factory Demo\n\nThis file was created through the PropertyScout AI Software Factory to demonstrate the Basic A lifecycle, including AI refinement, human approval, manual Codex implementation, and human PR review.\n```\n\n### Exclusions\n- Do not create a new repository.\n- Do not create or modify any file other than `factory-demo/README.md` in the implementation PR.\n- Do not modify the PropertyScout application or production resources.\n\n### Assumptions and dependencies\n- The Product Owner has specified the exact path and text above.\n- Implementation starts only after approval of this specification and the manual Codex handoff.\n- Work uses an isolated feature branch and a Pull Request for human review and merge.\n\n### Edge cases\nDifferences in capitalization, punctuation, wording, blank lines, file path, or the final newline fail exact-content verification. Any additional changed file fails the scope criterion.\n\n### Acceptance criteria\n- **AC-01 — Exact path and scope:** The implementation PR adds only `factory-demo/README.md` inside the existing test repository. Verify the PR file list and branch diff contain exactly this one added file. No new repository is created.\n- **AC-02 — Exact content:** The file matches the Markdown block above byte for byte, using UTF-8, LF line endings, and one final newline. Verify by exact byte comparison with the approved text.\n- **AC-03 — Linked PR and human review:** The Pull Request targets the existing test repository's `main` branch and includes `Closes #1` in its body. Verify the PR metadata and body. Human PR review and merge are required before the Issue can reach Done.\n\n### Open questions\nNone. The Product Owner has resolved the path, content, scope, and PR-linkage decisions.\n\n### Approval\nReview this entire revision, then post an unedited comment `factory approve <spec-comment-id>`, using the numeric ID at the end of this comment's URL. This draft is not approval and does not authorize an implementation start by itself.\n\n\nTo record the manual Codex start, comment: `factory start 7177760412 <run-id> <feature-branch>`. This workflow never launches Codex.",
+      "created_at": "2026-11-25T23:48:22Z",
+      "updated_at": "2026-11-25T23:48:22Z"
+    },
+    {
+      "id": 7178139739,
+      "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7178139739",
+      "body": "factory start 7177760412 basic-a-demo-1 factory/basic-a-demo-1",
+      "created_at": "2026-11-25T23:51:32Z",
+      "updated_at": "2026-11-25T23:51:32Z"
+    },
+    {
+      "id": 7178154587,
+      "html_url": "https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7178154587",
+      "body": "<!-- basic-a:start:7177760412:basic-a-demo-1 -->\n## Manual execution started\nRun ID: basic-a-demo-1\nBranch: factory/basic-a-demo-1\nSpecification comment: https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177760412\nProduct Owner approval: https://github.com/moha4733/PropertyScout-AI-Factory-T004-Test/issues/1#issuecomment-7177809064\nCodex is started separately by the human operator.",
+      "created_at": "2026-11-25T23:52:23Z",
+      "updated_at": "2026-11-25T23:52:23Z"
+    }
+  ],
+  "lifecycle_events": [
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T19:33:03Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T19:48:19Z",
+      "label": "factory:refining",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T19:48:20Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:09:31Z",
+      "label": "factory:refining",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:09:32Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:16:30Z",
+      "label": "factory:refining",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:16:32Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:24:52Z",
+      "label": "factory:refining",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:24:52Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:30:00Z",
+      "label": "factory:refining",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:30:02Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:30:30Z",
+      "label": "factory:refining",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:30:30Z",
+      "label": "factory:waiting-for-you",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:34:14Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:34:15Z",
+      "label": "factory:waiting-for-you",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:34:50Z",
+      "label": "factory:ideas",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:35:11Z",
+      "label": "factory:ready-for-approval",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:48:24Z",
+      "label": "factory:ready-for-approval",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:48:24Z",
+      "label": "factory:approved",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:52:24Z",
+      "label": "factory:approved",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:52:24Z",
+      "label": "factory:building",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-25T23:58:14Z",
+      "label": "factory:building",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-25T23:58:14Z",
+      "label": "factory:your-qa",
+      "actor": "moha4733"
+    },
+    {
+      "event": "closed",
+      "created_at": "2026-11-26T00:04:23Z",
+      "label": null,
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-26T00:06:45Z",
+      "label": "factory:your-qa",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T00:06:45Z",
+      "label": "factory:stuck",
+      "actor": "moha4733"
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-26T14:07:23Z",
+      "label": "factory:stuck",
+      "actor": "moha4733"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T14:07:23Z",
+      "label": "factory:done",
+      "actor": "moha4733"
+    }
+  ],
+  "manual_label_changes_during_implementation_and_merge_validation": false,
+  "qualification": "Basic A isolated runtime lifecycle validation passed. Main repository integration and remaining exam deliverables are not claimed complete.",
+  "final_status": "PASS: isolated Basic A lifecycle validated through automatic Done recovery and repeated successful polling",
+  "observed_lifecycle": [
+    "factory:ideas",
+    "factory:refining",
+    "factory:waiting-for-you",
+    "factory:ready-for-approval",
+    "factory:approved",
+    "factory:building",
+    "factory:your-qa",
+    "factory:stuck",
+    "factory:done"
+  ],
+  "blocker": null,
+  "development_stopped": true,
+  "proposed_recovery_validation": {
+    "observed_at_utc": "2026-11-26T13:56:02.414834+00:00",
+    "fix_commit": "f6dcd27",
+    "mode": "read-only local replay of workflow code against actual GitHub Issue #1 and PR #2 responses",
+    "task_verified": true,
+    "proposed_transition": "factory:stuck -> factory:done",
+    "live_n8n_recovery_verified": true,
+    "tests_passed": 16,
+    "pending": null,
+    "live_validated_source_revision": "fcd85f8fdb857981383f81b7c5e995c56e1dd68a"
+  },
+  "historical_failure": {
+    "status": "INCOMPLETE: automatic Your QA -> Stuck observed; Done not observed",
+    "blocker": {
+      "description": "Track Pull Requests requires a formal current-head APPROVED GitHub review before accepting a merged PR. GitHub returned an empty reviews array despite the Product Owner reporting human review and performing the merge.",
+      "workflow_source": "factory/workflows/track-pull-requests.json",
+      "review_requirement_changed": false,
+      "manual_label_override_performed": false
+    },
+    "preserved_prior_result": true
+  },
+  "merge_approval_evidence": {
+    "merged_by": {
+      "id": 201289042,
+      "login": "moha4733",
+      "type": "User"
+    },
+    "merged_at": "2026-11-26T00:04:20Z",
+    "merge_commit_sha": "4bfeb631e7dee10c8fc2809a29b717a764254d87",
+    "auto_merge": null,
+    "merge_timeline_events": [
+      {
+        "event": "merged",
+        "created_at": "2026-11-26T00:04:20Z",
+        "commit_id": "4bfeb631e7dee10c8fc2809a29b717a764254d87",
+        "actor": {
+          "login": "moha4733",
+          "id": 201289042,
+          "node_id": "U_kgDOC_9tUg",
+          "avatar_url": "https://avatars.githubusercontent.com/u/201289042?v=4",
+          "gravatar_id": "",
+          "url": "https://api.github.com/users/moha4733",
+          "html_url": "https://github.com/moha4733",
+          "followers_url": "https://api.github.com/users/moha4733/followers",
+          "following_url": "https://api.github.com/users/moha4733/following{/other_user}",
+          "gists_url": "https://api.github.com/users/moha4733/gists{/gist_id}",
+          "starred_url": "https://api.github.com/users/moha4733/starred{/owner}{/repo}",
+          "subscriptions_url": "https://api.github.com/users/moha4733/subscriptions",
+          "organizations_url": "https://api.github.com/users/moha4733/orgs",
+          "repos_url": "https://api.github.com/users/moha4733/repos",
+          "events_url": "https://api.github.com/users/moha4733/events{/privacy}",
+          "received_events_url": "https://api.github.com/users/moha4733/received_events",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false
+        },
+        "performed_via_github_app": null
+      }
+    ],
+    "formal_github_reviews": [],
+    "formal_review_not_required_for_authorized_human_merge": true
+  },
+  "runtime_polling": {
+    "scope": "isolated factory-t004-n8n; production_success is n8n statistic terminology",
+    "observations": [
+      {
+        "observed_at_utc": "2026-11-26T14:02:33.230023+00:00",
+        "workflow_id": "q2Y4Wq0MjvgADYJK",
+        "statistics": [
+          {
+            "name": "data_loaded",
+            "count": 1,
+            "latest_event": "2026-11-25 12:57:41.526"
+          },
+          {
+            "name": "production_error",
+            "count": 1,
+            "latest_event": "2026-11-25 20:28:12"
+          },
+          {
+            "name": "production_success",
+            "count": 68,
+            "latest_event": "2026-11-26 14:01:44"
+          }
+        ],
+        "recent_executions": [
+          {
+            "id": 323,
+            "mode": "trigger",
+            "status": "running",
+            "deleted_at": "2026-11-26 13:01:44.951",
+            "started_at": "2026-11-26 14:01:42.781",
+            "stopped_at": null
+          }
+        ]
+      },
+      {
+        "observed_at_utc": "2026-11-26T14:07:51.582466+00:00",
+        "workflow_id": "q2Y4Wq0MjvgADYJK",
+        "statistics": [
+          {
+            "name": "data_loaded",
+            "count": 1,
+            "latest_event": "2026-11-25 12:57:41.526"
+          },
+          {
+            "name": "production_error",
+            "count": 1,
+            "latest_event": "2026-11-25 20:28:12"
+          },
+          {
+            "name": "production_success",
+            "count": 69,
+            "latest_event": "2026-11-26 14:07:24"
+          }
+        ],
+        "recent_executions": [
+          {
+            "id": 328,
+            "mode": "trigger",
+            "status": "running",
+            "deleted_at": "2026-11-26 13:07:24.054",
+            "started_at": "2026-11-26 14:07:17.708",
+            "stopped_at": null
+          },
+          {
+            "id": 323,
+            "mode": "trigger",
+            "status": "running",
+            "deleted_at": "2026-11-26 13:01:44.951",
+            "started_at": "2026-11-26 14:01:42.781",
+            "stopped_at": null
+          }
+        ]
+      },
+      {
+        "observed_at_utc": "2026-11-26T14:14:50.386213+00:00",
+        "workflow_id": "q2Y4Wq0MjvgADYJK",
+        "statistics": [
+          {
+            "name": "data_loaded",
+            "count": 1,
+            "latest_event": "2026-11-25 12:57:41.526"
+          },
+          {
+            "name": "production_error",
+            "count": 1,
+            "latest_event": "2026-11-25 20:28:12"
+          },
+          {
+            "name": "production_success",
+            "count": 70,
+            "latest_event": "2026-11-26 14:12:21"
+          }
+        ],
+        "recent_executions": [
+          {
+            "id": 332,
+            "mode": "trigger",
+            "status": "running",
+            "deleted_at": "2026-11-26 13:12:21.355",
+            "started_at": "2026-11-26 14:12:17.703",
+            "stopped_at": null
+          },
+          {
+            "id": 328,
+            "mode": "trigger",
+            "status": "running",
+            "deleted_at": "2026-11-26 13:07:24.054",
+            "started_at": "2026-11-26 14:07:17.708",
+            "stopped_at": null
+          },
+          {
+            "id": 323,
+            "mode": "trigger",
+            "status": "running",
+            "deleted_at": "2026-11-26 13:01:44.951",
+            "started_at": "2026-11-26 14:01:42.781",
+            "stopped_at": null
+          }
+        ]
+      }
+    ],
+    "successful_scheduled_polls_after_import": 2,
+    "metadata_interpretation": "Execution content saving is disabled. Soft-deleted execution rows retain their initial running status until pruning; successful scheduled completion is verified by production_success counters and latest-event timestamps in this isolated instance."
+  },
+  "idempotency": {
+    "verified": true,
+    "done_label_events": 1,
+    "timeline_unchanged_after_recovery": true,
+    "comments_unchanged_after_recovery": true,
+    "new_tracker_errors": 0
+  },
+  "regression_tests": {
+    "command": "python3 -m unittest discover -s factory/tests -v",
+    "passed": 18,
+    "failures": 0,
+    "source_revision": "fcd85f8fdb857981383f81b7c5e995c56e1dd68a"
+  },
+  "containers": {
+    "before": [
+      "/factory-t004-n8n running",
+      "/n8n running"
+    ],
+    "after": [
+      "/factory-t004-n8n running",
+      "/n8n running"
+    ],
+    "production_container_identity_image_state_and_start_time_unchanged": true
+  },
+  "reviewed_import_verification": {
+    "workflow_id": "q2Y4Wq0MjvgADYJK",
+    "source_revision": "fcd85f8fdb857981383f81b7c5e995c56e1dd68a",
+    "nodes_and_connections_match_reviewed_export": true,
+    "existing_test_only_credential_bound": true,
+    "exactly_three_basic_a_workflows_active": true
+  }
+}

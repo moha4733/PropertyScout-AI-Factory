@@ -1,0 +1,67 @@
+{
+  "subject": "ADV-01a Issue #38 / PR #39, run issue-38-7561492303, delivered commit b209551e079e38f4b2b29e4801a5335ad8281ac9, base 922e75a",
+  "timeline_utc": {
+    "issue_created": "17:13:09",
+    "spec_1": "17:15:34",
+    "po_feedback": "17:39:20",
+    "spec_2": "17:40:50",
+    "approval_comment": "18:16:50 (repeated 18:25:04)",
+    "handoff": "18:26:23",
+    "execution_started": "18:28:26",
+    "delivered_pr_39": "18:40:30",
+    "label_your_qa": "18:41:23",
+    "agent_execution_minutes": 12,
+    "issue_to_pr_minutes": 87
+  },
+  "human_interventions": [
+    "1 refinement feedback (symlink/escape, content binding, .github flags)",
+    "2 approval comments (first at 18:16 did not hand off; second did)",
+    "0 agent questions",
+    "0 manual recoveries"
+  ],
+  "automation_observed": "Approval -> handoff -> automatic start -> branch delivery -> PR #39 (Closes #38) -> factory:your-qa all automatic; PR touches only factory/runner (8 files, +763/-18); no application, .github or workflow changes.",
+  "tests_run_independently": {
+    "runner_suite": "61 run, 3 failures (host: macOS with working sandbox-exec)",
+    "runner_failures": [
+      "test_delivery.test_runner_contains_no_merge_or_main_push_operation: forbidden token '-f' now present in validation.py (sandbox-exec -f)",
+      "test_validation.test_real_application_pass_fail_and_timeout: node aborted SIGABRT (-6) inside sandbox",
+      "test_validation.test_real_sandbox_filesystem_restrictions: python3 aborted SIGABRT (-6) inside sandbox"
+    ],
+    "factory_suite": "84 run, OK",
+    "agent_self_reported": "14 focused tests passed, 2 native sandbox tests skipped; runner/factory suites 'unrun under the task controls'"
+  },
+  "real_sandbox_findings": {
+    "delivered_profile": "Every sandboxed command aborts (-6): profile lacks read of '/', sysctl-read for node:os, and exec of the Homebrew Python framework launcher (Python.app); failure is mapped to validation_failed, so every application/factory change would end Stuck",
+    "with_review_only_patch_in_scratch_copy (not the PR)": "python fixture passed: env clean of fake FACTORY/GITHUB/CODEX values, fake secret, original worktree, outside write and loopback network all denied; node fixture 7/7 isolation cases denied except a probe-script bug; hang killed at timeout; no leftover processes; 5 MB output bounded to <=4096 bytes",
+    "symlink handling": "symlink to secret and symlinked directory in the worktree end as validation_error before any command runs (verified in real run)",
+    "factory_runner_account_run": "not yet performed; script ~/factory-runtime/qa-sandbox-as-runner.sh prepared (needs sudo)"
+  },
+  "other_observations": [
+    "Existing assertions changed: test_delivery now expects validation_required instead of not_deliverable/no_changes (fail, question, nochange modes) and instead of delivery_conflict for late untracked/tracked changes; behaviour change due to check order, assertions not removed",
+    "PATH order picks /usr/local/bin/node before /opt/homebrew/bin/node on this host (v24.20.0, not 26.8.2)",
+    "Worktrees are not removed after delivery so idempotent delivery retries still match the fingerprint"
+  ],
+  "verdict": "Corrected and verified under the factory-runner account; ready for human review and manual merge",
+  "correction": {
+    "human_directed_intervention": "Product Owner directed a narrow fix on the delivered branch; commit 702a8ea pushed to factory/issue-38-7561492303 by the human operator session (not the automatic run).",
+    "fixes": [
+      "sandbox profile: root + metadata read, kern./hw. sysctl read, exec/read of Python prefix",
+      "sandbox-exec -p instead of -f (merge-guard test unchanged)",
+      "native tests fail instead of skip on macOS; added loopback network denial and restart-retry delivery tests"
+    ],
+    "results_on_osman_account": {
+      "runner_suite": "62 run, OK, 0 skipped",
+      "factory_suite": "84 run, OK",
+      "probe": "node/python pass; fake env, secret, original worktree, outside write, loopback and external network denied; symlinks -> validation_error; hang -> validation_timeout; 5 MB output bounded to <=4096 bytes; no leftover processes"
+    },
+    "factory_runner_account_verification": {
+      "date": "2026-12-14",
+      "account": "factory-runner",
+      "commit": "702a8ea",
+      "probe": "6/6 PASS (node pass/fail/hang-timeout; python pass; 5 MB output; credential-free environment); credential hits 0; no leftover processes",
+      "runner_suite": "62 tests, OK, 0 skipped, 95.545s (native sandbox tests executed, not skipped)",
+      "factory_suite": "84/84 OK (verified earlier on osman account)",
+      "data": "fake credentials only; no AI tokens"
+    }
+  }
+}
