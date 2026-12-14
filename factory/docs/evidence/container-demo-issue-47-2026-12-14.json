@@ -1,0 +1,61 @@
+{
+  "subject": "End-to-end demonstration in container mode: Issue #47 (Danish phone number formatter) -> PR #48",
+  "date": "2026-12-14",
+  "purpose": "Verify the complete automatic lifecycle with the ADV-01 validation gate and ADV-02 Docker isolation active, using a minimal task.",
+  "timeline_utc": [
+    ["20:44:31", "Product Owner filed Issue #47 with factory:ideas (human)"],
+    ["20:44:52", "Refine Task recorded the refinement request"],
+    ["20:45:26", "Specification comment 7713335572 posted by llama3.2:3b; label factory:waiting-for-you"],
+    ["22:18:51", "Product Owner approved with 'factory approve 7713335572' (human; delay is operator availability, not factory time)"],
+    ["22:20:23", "Start Task recorded the handoff automatically"],
+    ["22:22:23", "Run intent recorded (run issue-47-7715786150)"],
+    ["22:22:25", "Runner admission HTTP 202, automatic execution started"],
+    ["22:22:27", "Docker: container factory-agent-issue-47-7715786150 created and started (from Docker event log, epoch 1797286947)"],
+    ["22:22:55", "Docker: container exited and was destroyed, 28 s after start (epoch 1797286975)"],
+    ["22:23:34", "PR #48 created automatically"],
+    ["22:23:36", "Collect Results posted the delivery comment (delivered commit 9a48fe58571f171c91880eccde6b018ac90a0261)"],
+    ["not recorded", "Transition factory:building -> factory:your-qa by Track Pull Requests: observed at the first check after delivery; the exact time was not recorded and is not stated here"],
+    ["22:28:05", "Product Owner merged PR #48 manually (human); merge commit 075ea416333dbaa1471c6a0a535a3ea750c3a74a"],
+    ["22:28:07", "GitHub closed Issue #47 through 'Closes #47'; label still factory:your-qa"],
+    ["by 22:31:34", "Track Pull Requests moved the Issue to factory:done automatically (first observed at 22:31:34; the 5-minute cycle means the move happened between 22:28:07 and 22:31:34, exact time not recorded)"]
+  ],
+  "durations": {
+    "runner_admission_to_pr": "about 69 s (22:22:25 -> 22:23:34)",
+    "agent_container_lifetime": "28 s",
+    "approval_to_pr": "about 5 min 3 s (22:18:51 -> 22:23:34), of which about 2 min 3 s was the Start Task handoff"
+  },
+  "human_interventions": [
+    "Filed Issue #47 (human)",
+    "Approved the specification once",
+    "Merged PR #48 manually"
+  ],
+  "not_needed": "No agent questions, no answers, no feedback, no manual recovery, no runner restart, no manual label change.",
+  "validation": {
+    "runner_independent_validation": "passed",
+    "profiles": ["application"],
+    "commands": [{"id": "application_tests", "status": "passed", "exit_code": 0, "duration_s": 0.467}],
+    "flags": [],
+    "pr_body": "Contains a Validation section (status, profile, command id/status/exit code/duration); no Warning section; no factory:flagged label, as expected for two added files",
+    "reviewer_rerun": "node --test src/utils/*.test.js on the extracted PR branch: 8 tests, 8 passed, 0 failed (includes the existing formatPrice tests)"
+  },
+  "delivered_change": {
+    "files": ["application/src/utils/formatPhone.js (+14)", "application/src/utils/formatPhone.test.js (+37)"],
+    "existing_files_modified": 0,
+    "dependencies_added": 0
+  },
+  "acceptance_criteria": {
+    "1_basic_formatting": "met",
+    "2_separators_space_dash_dot": "met",
+    "3_country_code_+45_0045": "met",
+    "4_not_exactly_eight_digits_returns_empty": "met",
+    "5_non_string_input_no_coercion": "met (test uses an object whose toString fails the test if called)",
+    "6_export_and_tests_cover_criteria": "met",
+    "7_formatPrice_unchanged_no_dependency": "met"
+  },
+  "docker_evidence": "Docker event log shows create, attach, start, die and destroy for factory-agent-issue-47-7715786150 and no factory-agent-* container remaining afterwards. Container mode was the active runner mode (installed commit bc04e98).",
+  "context": {
+    "runner_commit": "bc04e98",
+    "collect_results_workflow": "34 nodes, deployed from 40650fd with credentials preserved",
+    "issue_41": "Remains factory:stuck. It is documented as a manual recovery (see adv01b-recovery-validation-2026-12-14.json and PR #44); it is not counted as an automatic delivery."
+  }
+}
