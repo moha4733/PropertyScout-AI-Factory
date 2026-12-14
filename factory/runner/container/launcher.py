@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 CONFIG = Path('/etc/factory-agent.json')
-DOCKER = '/usr/local/bin/docker'
+DOCKER = '/usr/local/libexec/factory/docker'
 ENV = {'PATH': '/usr/bin:/bin', 'HOME': '/var/empty', 'DOCKER_CONFIG': '/var/empty'}
 NETWORK = 'factory-agent-private'
 PROXY = 'factory-model-proxy'
@@ -54,6 +54,23 @@ def command(config, run, name):
             config['image']]
 
 
+def identity(path):
+    info = path.stat()
+    return info.st_dev, info.st_ino
+
+
+def pin(config, run):
+    root = Path(config['work_root'])
+    return [(path, identity(directory(path))) for path in (root / run, root / '.agent-sessions' / run)]
+
+
+def pins_intact(pins):
+    try:
+        return all(identity(directory(path)) == ident for path, ident in pins)
+    except (OSError, ValueError):
+        return False
+
+
 def docker(config, *args, stdin=subprocess.DEVNULL, capture=True, check=True, timeout=6):
     return subprocess.run([DOCKER, '--host', config['docker_host'], *args],
                           env=ENV, stdin=stdin, stdout=subprocess.PIPE if capture else None,
@@ -97,11 +114,15 @@ def main(args):
             return 1 if exists(config, name) else 0
         preflight(config)
         create = command(config, args[1], name)
+        pins = pin(config, args[1])
         docker(config, 'image', 'inspect', config['image'])
         directory(session).joinpath('.launch').unlink()
         print('factory-agent-create', file=sys.stderr, flush=True)
         # Keep the lock until Docker confirms that creation settled.
         docker(config, *create, timeout=None)
+    if not pins_intact(pins):
+        docker(config, 'rm', '-f', name, check=False)
+        return 125
     result = docker(config, 'start', '-ai', name, stdin=None, capture=False,
                     check=False, timeout=None)
     if result.returncode:
