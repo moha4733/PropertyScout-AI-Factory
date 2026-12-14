@@ -1,0 +1,16 @@
+{
+  "subject": "ADV-01b Issue #41 / PR #44 (manual recovery): independent validation in an isolated container",
+  "date": "2026-12-14",
+  "origin": "Run issue-41-7700316811 produced the implementation; the run ended cleanup_failed (suspected cfprefsd, PR #43), so the runner never validated or delivered it. The preserved worktree was exported read-only and applied unchanged (PR #44).",
+  "why_the_runner_gate_cannot_validate_it": "The changed test module (test_collect_results.py) is an integration test: it spawns git, node and loopback HTTP servers. The macOS validation sandbox correctly denies git execution and local network listeners (ADV-01a design), so the module fails there with PermissionError. The sandbox was not widened.",
+  "independent_validation": {
+    "environment": "Docker container from the ADV-02 agent image (Python 3.14, Node 24, git) with no network, read-only root filesystem, all capabilities dropped, no-new-privileges, non-root user, 1 GiB memory, 256 PIDs, 512 MiB tmpfs, source mounted read-only; no Docker socket, no credentials",
+    "tree": "git merge-tree of PR #44 and main at bc04e98 (no conflicts); diff against main: 5 files, +559/-14, identical to the reviewed recovery diff",
+    "command": "python3 -m unittest discover -s factory/tests",
+    "result": "85 tests OK, 0 failures, 0 skipped (includes the 13 Collect Results tests and the new fixture test)",
+    "also": "compile and JSON parse under the corrected macOS sandbox passed earlier; full factory (85) and runner (63) suites passed on the host before the merge"
+  },
+  "criteria_review": "All nine ADV-01b acceptance criteria were reviewed against the diff and fixture tests (see the PR description).",
+  "finding": "Integration-style test modules can be validated independently without widening the host sandbox by running validation inside the container used for the agent. This is recommended as a follow-up (a container validation backend); it is not implemented in this PR.",
+  "sanitization": "no credentials, tokens, e-mail addresses or home directory names"
+}
