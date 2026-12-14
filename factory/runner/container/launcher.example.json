@@ -1,0 +1,7 @@
+{
+  "work_root": "/var/lib/factory/work",
+  "docker_host": "unix:///var/run/docker.sock",
+  "uid": 501,
+  "gid": 20,
+  "image": "factory-agent:0.172.0"
+}

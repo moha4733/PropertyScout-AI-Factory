@@ -5,6 +5,13 @@
     "version": "1.1.0",
     "description": "Loopback-only serial execution of genuinely human-approved owner-created tasks. A run waiting for human input keeps the single development slot. No approval or merge operations."
   },
+  "x-container-execution": {
+    "setting": "--container",
+    "installation": "The Product Owner installs the root-owned launcher, configuration, sudoers entry and image build contexts, provisions the isolated Docker bridge, and deploys a healthy proxy with its dedicated model key. See README.md, Product Owner installation.",
+    "policy": "The non-root agent has two writable task mounts and one internal bridge. The proxy forwards POST /v1/responses to api.openai.com. Delivery remains on the trusted runner.",
+    "runErrors": ["isolation_unavailable", "cleanup_failed"],
+    "verification": "See verification.md for controlled test results, live negative probes, and limits. Executable validation requires the existing macOS sandbox."
+  },
   "servers": [
     {
       "url": "http://127.0.0.1:8081"

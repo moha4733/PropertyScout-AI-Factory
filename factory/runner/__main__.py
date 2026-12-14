@@ -16,12 +16,14 @@ def main():
     parser.add_argument('--work-root', required=True, type=Path)
     parser.add_argument('--port', type=int, default=8081)
     parser.add_argument('--codex', default='codex', help='Trusted operator-configured executable')
+    parser.add_argument('--container', action='store_true', help='Require the installed agent launcher')
     args = parser.parse_args()
     try:
         runner = Runner(Config(args.repository, args.owner_id, args.repo_path, args.state_dir, args.work_root,
                                os.environ.get('FACTORY_RUNNER_TOKEN', ''),
                                os.environ.get('FACTORY_GITHUB_TOKEN', ''),
-                               os.environ.get('FACTORY_CODEX_API_KEY', ''), codex_command=(args.codex,),
+                               '' if args.container else os.environ.get('FACTORY_CODEX_API_KEY', ''),
+                               container_mode=args.container, codex_command=(args.codex,),
                                delivery_token=os.environ.get('FACTORY_DELIVERY_TOKEN', ''),
                                delivery_remote=os.environ.get('FACTORY_DELIVERY_REMOTE', '')))
         server = HTTPServer(runner, args.port)
