@@ -23,7 +23,12 @@ MARKER = 'FACTORY_RUNNER_PROCESS_TOKEN'
 # cannot be attributed still fails closed.
 LAUNCHD_HELPERS = frozenset({
     '/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mdworker_shared',
+    # Suspected (not confirmed) cause of cleanup_failed in run issue-41-7700316811: the per-user preferences daemon is
+    # started on demand by launchd while a task runs. Process ownership and the task marker are evaluated first, so a
+    # task-owned or marked process at this path is still owned and killed; only an unmarked direct child of launchd is exempt.
+    '/usr/sbin/cfprefsd',
 })
+DIAGNOSTIC_LIMIT = 5
 
 
 class CleanupUnverified(RuntimeError):
@@ -140,6 +145,23 @@ class Supervisor:
         self.unrelated = {e.identity for e in self.census.snapshot().values()}
         self.owned = set()
         self.uncertain = False
+        self.unattributed = []
+
+    def diagnostics(self):
+        """Bounded description of the last unattributed processes: pid, parent and executable path only.
+
+        Never includes arguments, environment values or marker data."""
+        lines = []
+        for entry in self.unattributed[:DIAGNOSTIC_LIMIT]:
+            try:
+                path = self.census.path(entry.pid)
+            except Exception:
+                path = None
+            path = ''.join(c if c.isprintable() else '?' for c in str(path or 'unknown'))[:160]
+            lines.append(f'pid {int(entry.pid)} parent {int(entry.parent)} executable {path}')
+        if len(self.unattributed) > DIAGNOSTIC_LIMIT:
+            lines.append(f'and {len(self.unattributed) - DIAGNOSTIC_LIMIT} more')
+        return lines
 
     def attach(self, pid):
         entry = self.census.entry(pid)
@@ -206,6 +228,7 @@ class Supervisor:
             while time.monotonic() < deadline:
                 process.poll()  # Reap leader before interpreting later census results.
                 live, unknown = self.scan()
+                self.unattributed = list(unknown)
                 self.send(live, signal.SIGSTOP)
                 self.send(live, signal.SIGKILL)
                 clean = clean + 1 if not live and not unknown else 0
