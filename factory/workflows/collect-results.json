@@ -111,7 +111,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']);const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);}));const runner=String(c.runner_url||'').replace(/\\/+$/,'');if(!/^https?:\\/\\/[^\\s\\/?#@]+$/.test(runner))throw new Error('Invalid runner URL');return all.filter(i=>!excluded.has(Number(i.number))&&!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&((i.labels||[]).some(x=>x.name==='factory:building')||((i.labels||[]).some(x=>x.name==='agent-question')&&!(i.labels||[]).some(x=>['factory:stuck','factory:done'].includes(x.name))))).map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id),runner_url:runner,base_branch:String(c.base_branch||'main')}}));"
+        "jsCode": "const c=$('Inputs').first().json,all=$input.all().flatMap(x=>Array.isArray(x.json)?x.json:[x.json]),ok=new Set(['OWNER','MEMBER','COLLABORATOR']);const excluded=new Set(String(c.excluded_issue_numbers||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>{if(!/^[1-9][0-9]*$/.test(x)||!Number.isSafeInteger(Number(x)))throw new Error('Invalid excluded Issue number');return Number(x);}));const runner=String(c.runner_url||'').replace(/\\/+$/,'');if(!/^https?:\\/\\/[^\\s\\/?#@]+$/.test(runner))throw new Error('Invalid runner URL');return all.filter(i=>!excluded.has(Number(i.number))&&!i.pull_request&&i.state==='open'&&i.user?.type==='User'&&ok.has(i.author_association)&&String(i.body||'').includes('I personally reviewed and submitted this Issue; it was not submitted by an agent.')&&(i.labels||[]).filter(x=>x.name.startsWith('factory:')).length===1&&((i.labels||[]).some(x=>['factory:building','factory:your-qa'].includes(x.name))||((i.labels||[]).some(x=>x.name==='agent-question')&&!(i.labels||[]).some(x=>['factory:stuck','factory:done'].includes(x.name))))).map(i=>({json:{...i,owner:c.owner,repo:c.repo,product_owner_id:String(c.product_owner_id),runner_url:runner,base_branch:String(c.base_branch||'main')}}));"
       },
       "id": "cr-select",
       "name": "Select Building Issues",
@@ -163,7 +163,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cands=$('Select Building Issues').all().map(x=>x.json),out=[];\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst cmp=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id;\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const i=cands[r.pairedItem?.item??n]; if(!i)continue;\n  const resp=r.json,cs=resp.body;\n  if(resp.statusCode!==200||!Array.isArray(cs)||cs.length>=100||/rel=\"next\"/i.test(String(resp.headers?.link||resp.headers?.Link||'')))continue;\n  const spec=cs.filter(c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->')).sort(cmp).pop();\n  const names=(i.labels||[]).map(x=>x.name),lifecycle=names.find(x=>x.startsWith('factory:')),held=names.includes('agent-question');\n  const owned=c=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User';\n  const asked=cs.filter(owned).map(c=>({c,m:String(c.body||'').match(/^<!-- basic-a:question:([1-9][0-9]*):([A-Za-z0-9._-]{1,64}):(q[1-9][0-9]?-[0-9a-f]{8}) -->\\r?\\n/)})).filter(x=>x.m&&x.m[2].startsWith('issue-'+i.number+'-')).sort((a,b)=>cmp(a.c,b.c));\n  const base={owner:i.owner,repo:i.repo,number:i.number,issue_title:clean(i.title,100),labels:names,lifecycle,held,product_owner_id:i.product_owner_id,runner_url:i.runner_url,base_branch:i.base_branch};\n  const has=(m,sid,run)=>cs.some(c=>String(c.body||'').startsWith('<!-- basic-a:'+m+':'+sid+':'+run+' -->')&&trusted(c,i));\n  const published=run=>asked.filter(x=>x.m[2]===run).map(x=>x.m[3]);\n  const q=asked[asked.length-1];\n  if(q){\n    // The run that asked can no longer continue if its specification or approval stopped being current.\n    const qsid=q.m[1],qrun=q.m[2],aid=Number(qrun.split('-').pop());\n    const current=spec&&String(spec.id)===qsid?cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+qsid&&cmp(c,spec)>0).sort(cmp).pop():null;\n    const withdrawn=current&&cs.some(c=>owned(c)&&c.body?.trim()==='factory withdraw '+qsid&&cmp(c,current)>0);\n    // An older run's question is history once a later automatic execution has started on this Issue.\n    const superseded=cs.some(c=>trusted(c,i)&&cmp(c,q.c)>0&&String(c.body||'').startsWith('<!-- basic-a:start:')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&!String(c.body).includes('\\nRun ID: '+qrun+'\\n'));\n    if(!superseded&&(!current||current.id!==aid||withdrawn)){out.push({json:{...base,run_id:qrun,branch:'factory/'+qrun,sid:qsid,release:true,verified:false,published:published(qrun),has_stuck:has('collect-stuck',qsid,qrun),has_delivered:false}});continue;}\n  }\n  if(!spec||!trusted(spec,i))continue;\n  const sid=String(spec.id);\n  const approval=cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+sid&&cmp(c,spec)>0).sort(cmp).pop();\n  if(!approval)continue;\n  const handoff=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:handoff:'+sid+' -->')&&trusted(c,i)&&cmp(c,approval)>0);\n  if(!handoff)continue;\n  const run='issue-'+i.number+'-'+approval.id,branch='factory/'+run;\n  const intent=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:run-intent:'+sid+':'+run+' -->')&&trusted(c,i)&&cmp(c,handoff)>0);\n  const start=intent&&cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:start:'+sid+':'+run+' -->')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&String(c.body).includes('\\nBranch: '+branch+'\\n')&&trusted(c,i)&&cmp(c,intent)>0);\n  if(!start)continue; // Basic A manual executions have no verified automatic record and are ignored\n  out.push({json:{...base,run_id:run,branch,sid,release:false,verified:true,published:published(run),\n    spec_url:spec.html_url,approval_url:approval.html_url,has_stuck:has('collect-stuck',sid,run),has_delivered:has('collect-delivered',sid,run)}});\n}\nreturn out;"
+        "jsCode": "const cands=$('Select Building Issues').all().map(x=>x.json),out=[];\nconst trusted=(c,i)=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User'&&!c.performed_via_github_app&&c.created_at===c.updated_at&&Number.isSafeInteger(c.id)&&c.id>0&&Number.isFinite(Date.parse(c.created_at));\nconst cmp=(a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)||a.id-b.id;\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const i=cands[r.pairedItem?.item??n]; if(!i)continue;\n  const resp=r.json,cs=resp.body;\n  if(resp.statusCode!==200||!Array.isArray(cs)||cs.length>=100||/rel=\"next\"/i.test(String(resp.headers?.link||resp.headers?.Link||'')))continue;\n  const spec=cs.filter(c=>String(c.body||'').trimStart().startsWith('<!-- basic-a:spec -->')).sort(cmp).pop();\n  const names=(i.labels||[]).map(x=>x.name),lifecycle=names.find(x=>x.startsWith('factory:')),held=names.includes('agent-question');\n  const owned=c=>String(c.user?.id)===i.product_owner_id&&c.user?.type==='User';\n  const asked=cs.filter(owned).map(c=>({c,m:String(c.body||'').match(/^<!-- basic-a:question:([1-9][0-9]*):([A-Za-z0-9._-]{1,64}):(q[1-9][0-9]?-[0-9a-f]{8}) -->\\r?\\n/)})).filter(x=>x.m&&x.m[2].startsWith('issue-'+i.number+'-')).sort((a,b)=>cmp(a.c,b.c));\n  const base={owner:i.owner,repo:i.repo,number:i.number,issue_title:clean(i.title,100),labels:names,lifecycle,held,product_owner_id:i.product_owner_id,runner_url:i.runner_url,base_branch:i.base_branch};\n  const has=(m,sid,run)=>cs.some(c=>String(c.body||'').startsWith('<!-- basic-a:'+m+':'+sid+':'+run+' -->')&&trusted(c,i));\n  const published=run=>asked.filter(x=>x.m[2]===run).map(x=>x.m[3]);\n  const q=asked[asked.length-1];\n  if(q){\n    // The run that asked can no longer continue if its specification or approval stopped being current.\n    const qsid=q.m[1],qrun=q.m[2],aid=Number(qrun.split('-').pop());\n    const current=spec&&String(spec.id)===qsid?cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+qsid&&cmp(c,spec)>0).sort(cmp).pop():null;\n    const withdrawn=current&&cs.some(c=>owned(c)&&c.body?.trim()==='factory withdraw '+qsid&&cmp(c,current)>0);\n    // An older run's question is history once a later automatic execution has started on this Issue.\n    const superseded=cs.some(c=>trusted(c,i)&&cmp(c,q.c)>0&&String(c.body||'').startsWith('<!-- basic-a:start:')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&!String(c.body).includes('\\nRun ID: '+qrun+'\\n'));\n    if(!superseded&&(!current||current.id!==aid||withdrawn)){out.push({json:{...base,run_id:qrun,branch:'factory/'+qrun,sid:qsid,release:true,verified:false,published:published(qrun),has_stuck:has('collect-stuck',qsid,qrun),has_delivered:false}});continue;}\n  }\n  if(!spec||!trusted(spec,i))continue;\n  const sid=String(spec.id);\n  const approval=cs.filter(c=>trusted(c,i)&&c.body?.trim()==='factory approve '+sid&&cmp(c,spec)>0).sort(cmp).pop();\n  if(!approval)continue;\n  const handoff=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:handoff:'+sid+' -->')&&trusted(c,i)&&cmp(c,approval)>0);\n  if(!handoff)continue;\n  const run='issue-'+i.number+'-'+approval.id,branch='factory/'+run;\n  const intent=cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:run-intent:'+sid+':'+run+' -->')&&trusted(c,i)&&cmp(c,handoff)>0);\n  const start=intent&&cs.find(c=>String(c.body||'').startsWith('<!-- basic-a:start:'+sid+':'+run+' -->')&&String(c.body).includes('\\nExecution: automatic runner\\n')&&String(c.body).includes('\\nBranch: '+branch+'\\n')&&trusted(c,i)&&cmp(c,intent)>0);\n  if(!start||(lifecycle==='factory:your-qa'&&has('collect-delivered',sid,run)))continue; // Basic A manual executions have no verified automatic record and are ignored\n  out.push({json:{...base,run_id:run,branch,sid,release:false,verified:true,published:published(run),\n    spec_url:spec.html_url,approval_url:approval.html_url,has_stuck:has('collect-stuck',sid,run),has_delivered:has('collect-delivered',sid,run)}});\n}\nreturn out;"
       },
       "id": "cr-verify",
       "name": "Verify automatic execution",
@@ -214,7 +214,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const plans=$('Verify automatic execution').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  // Unreachable runner, errors, unknown runs and every non-terminal state preserve the current lifecycle state.\n  if(res.error!==undefined||res.statusCode!==200||!b||b.run_id!==p.run_id||b.branch!==p.branch||typeof b.status!=='string')continue;\n  const mark=m=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\n  const keep=p.labels.filter(x=>!x.startsWith('factory:')&&x!=='agent-question');\n  const waiting=[...keep,'agent-question','factory:waiting-for-you'];\n  const emit=json=>out.push({json:{needs_runner:false,...p,...json},pairedItem:{item:n}});\n  if(b.status==='waiting_for_human'){\n    const qid=b.question_id;\n    if(typeof qid!=='string'||!/^q[1-9][0-9]?-[0-9a-f]{8}$/.test(qid)||typeof b.question!=='string')continue;\n    if(p.release){\n      emit({action:'release',needs_runner:true,runner_path:'/tasks/'+p.run_id+'/release'});\n    } else if(!p.published.includes(qid)){\n      // Untrusted agent text: redacted, stripped of markup that could imitate factory records, and fenced.\n      const question=String(b.question).replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/\\r/g,'').replace(/[<>`]/g,' ').slice(0,2000);\n      const text=[mark('question').replace(' -->',':'+qid+' -->'),'## Agent question','Run ID: '+p.run_id,'Question ID: '+qid,\n        'The agent stopped and needs a Product Owner decision. Nothing is answered automatically. Sanitized agent text:','','```text',question,'```','',\n        'To continue, post a new comment in this exact form and do not edit it:','','```','factory answer '+p.run_id+' '+qid,'<your answer>','```','',\n        'Only your first unedited answer to this question is used. To stop instead, comment `factory withdraw '+p.sid+'`. Do not post a new approval.'].join('\\n');\n      emit({action:'question',needs_runner:true,runner_path:'/tasks/'+p.run_id+'/questions/'+qid+'/claim',question_id:qid,question_comment:text,labels:waiting});\n    } else if(p.lifecycle==='factory:building'){\n      // Published but not waiting: an interrupted label update, or a continuation that never launched.\n      emit({action:'waiting',should_update:true,labels:waiting,comment_body:''});\n    }\n  } else if(['failed','timed_out','interrupted'].includes(b.status)){\n    const code=clean(b.error?.code,64)||'unknown',message=clean(b.error?.message,500)||'No explanation reported';\n    emit({action:'stuck',should_update:true,labels:[...keep,'factory:stuck'],comment_body:p.has_stuck?'':mark('collect-stuck')+'\\n## Automatic execution stopped\\nRun ID: '+p.run_id+'\\nStatus: '+b.status+'\\nReason: '+code+': '+message+'\\nNo code was delivered and no pull request was created. The Issue was moved to Stuck for human inspection.'});\n  } else if(b.status==='succeeded'&&p.verified&&p.lifecycle==='factory:building'){\n    emit({action:'deliver'});\n  }\n}\nreturn out;"
+        "jsCode": "const plans=$('Verify automatic execution').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  // Unreachable runner, errors, unknown runs and every non-terminal state preserve the current lifecycle state.\n  if(res.error!==undefined||res.statusCode!==200||!b||b.run_id!==p.run_id||b.branch!==p.branch||typeof b.status!=='string')continue;\n  // Tracking may move the Issue to QA before an interrupted PR delivery finishes.\n  if(p.lifecycle==='factory:your-qa'){\n    if(p.verified&&!p.has_delivered&&b.status==='succeeded')out.push({json:{...p,action:'deliver'},pairedItem:{item:n}});\n    continue;\n  }\n  const mark=m=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\n  const keep=p.labels.filter(x=>!x.startsWith('factory:')&&x!=='agent-question');\n  const waiting=[...keep,'agent-question','factory:waiting-for-you'];\n  const emit=json=>out.push({json:{needs_runner:false,...p,...json},pairedItem:{item:n}});\n  if(b.status==='waiting_for_human'){\n    const qid=b.question_id;\n    if(typeof qid!=='string'||!/^q[1-9][0-9]?-[0-9a-f]{8}$/.test(qid)||typeof b.question!=='string')continue;\n    if(p.release){\n      emit({action:'release',needs_runner:true,runner_path:'/tasks/'+p.run_id+'/release'});\n    } else if(!p.published.includes(qid)){\n      // Untrusted agent text: redacted, stripped of markup that could imitate factory records, and fenced.\n      const question=String(b.question).replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/\\r/g,'').replace(/[<>`]/g,' ').slice(0,2000);\n      const text=[mark('question').replace(' -->',':'+qid+' -->'),'## Agent question','Run ID: '+p.run_id,'Question ID: '+qid,\n        'The agent stopped and needs a Product Owner decision. Nothing is answered automatically. Sanitized agent text:','','```text',question,'```','',\n        'To continue, post a new comment in this exact form and do not edit it:','','```','factory answer '+p.run_id+' '+qid,'<your answer>','```','',\n        'Only your first unedited answer to this question is used. To stop instead, comment `factory withdraw '+p.sid+'`. Do not post a new approval.'].join('\\n');\n      emit({action:'question',needs_runner:true,runner_path:'/tasks/'+p.run_id+'/questions/'+qid+'/claim',question_id:qid,question_comment:text,labels:waiting});\n    } else if(p.lifecycle==='factory:building'){\n      // Published but not waiting: an interrupted label update, or a continuation that never launched.\n      emit({action:'waiting',should_update:true,labels:waiting,comment_body:''});\n    }\n  } else if(['failed','timed_out','interrupted'].includes(b.status)){\n    const code=clean(b.error?.code,64)||'unknown',message=clean(b.error?.message,500)||'No explanation reported';\n    emit({action:'stuck',should_update:true,labels:[...keep,'factory:stuck'],comment_body:p.has_stuck?'':mark('collect-stuck')+'\\n## Automatic execution stopped\\nRun ID: '+p.run_id+'\\nStatus: '+b.status+'\\nReason: '+code+': '+message+'\\nNo code was delivered and no pull request was created. The Issue was moved to Stuck for human inspection.'});\n  } else if(b.status==='succeeded'&&p.verified&&p.lifecycle==='factory:building'){\n    emit({action:'deliver'});\n  }\n}\nreturn out;"
       },
       "id": "cr-decide",
       "name": "Decide outcome",
@@ -297,7 +297,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const plans=$('Needs delivery?').all().map(x=>x.json),out=[];\nconst mark=(p,m)=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\nconst validChanges=(c,count)=>c&&Array.isArray(c.files)&&c.files.length<=50&&c.file_count===count&&Number.isInteger(c.additions)&&Number.isInteger(c.deletions)&&c.files.every(f=>typeof f.path==='string'&&['A','M','D','T'].includes(f.status)&&(f.additions===null||Number.isInteger(f.additions))&&(f.deletions===null||Number.isInteger(f.deletions)));\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  const stuck=reason=>out.push({json:{...p,action:'stuck',should_update:true,labels:[...p.labels.filter(x=>!x.startsWith('factory:')),'factory:stuck'],comment_body:p.has_stuck?'':mark(p,'collect-stuck')+'\\n## Automatic delivery stopped\\nRun ID: '+p.run_id+'\\nReason: '+reason+'\\nNo pull request was created. The Issue was moved to Stuck for human inspection.'}});\n  if(res.error!==undefined||typeof res.statusCode!=='number')continue; // runner unavailable: stay in Building, retry with the same run ID\n  if(res.statusCode===409&&b?.error?.code==='no_changes'){stuck('The execution succeeded but produced no changes to deliver.');continue;}\n  if(res.statusCode===409&&b?.error?.code==='branch_violation'){stuck('Branch isolation check failed; operator inspection is required.');continue;}\n  if(res.statusCode===200&&b&&b.delivered===true&&b.run_id===p.run_id&&b.branch===p.branch&&/^[0-9a-f]{40}$/.test(String(b.commit))&&Number.isInteger(b.files_changed)&&validChanges(b.changes,b.files_changed))\n    out.push({json:{...p,action:'create_pr',commit:b.commit,base_commit:String(b.base_commit||''),files_changed:b.files_changed,changes:b.changes}});\n  // 502 (retry), 503, 401, 404 or any other response: preserve Building and retry on the next poll\n}\nreturn out;"
+        "jsCode": "const plans=$('Needs delivery?').all().map(x=>x.json),out=[];\nconst mark=(p,m)=>'<!-- basic-a:'+m+':'+p.sid+':'+p.run_id+' -->';\nconst validChanges=(c,count)=>c&&Array.isArray(c.files)&&c.files.length<=50&&c.file_count===count&&Number.isInteger(c.additions)&&Number.isInteger(c.deletions)&&c.files.every(f=>typeof f.path==='string'&&['A','M','D','T'].includes(f.status)&&(f.additions===null||Number.isInteger(f.additions))&&(f.deletions===null||Number.isInteger(f.deletions)));\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nconst record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);\nconst identifier=x=>typeof x==='string'&&x.length>0&&x.length<=64&&x.trim().length>0;\nfunction validation(value){\n  if(!record(value)||JSON.stringify(value).length>32768||!Array.isArray(value.profiles)||!Array.isArray(value.commands))return null;\n  const {status,profiles,commands}=value;\n  if(status==='not_applicable'&&profiles.length===0&&commands.length===0)return {status,profiles:[],commands:[]};\n  if(status!=='passed'||profiles.length<1||profiles.length>8||commands.length<1||commands.length>16||\n     !profiles.every(identifier)||!commands.every(c=>record(c)&&identifier(c.id)&&c.status==='passed'&&c.exit_code===0&&Number.isFinite(c.duration)&&c.duration>=0))return null;\n  return {status,profiles:profiles.map(id=>clean(id,64)),commands:commands.map(c=>({\n    id:clean(c.id,64),status:c.status,exit_code:c.exit_code,duration:c.duration\n  }))};\n}\nfunction flags(value){\n  const list=Array.isArray(value)?value:[];\n  return {total:list.length,items:list.slice(0,20).map(f=>({\n    type:['existing_test','github'].includes(f?.type)?f.type:'unknown',\n    path:typeof f?.path==='string'?clean(f.path,300):'unavailable',\n    status:['A','M','D','R'].includes(f?.status)?f.status:'unknown'\n  }))};\n}\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,b=res.body;\n  const stuck=reason=>out.push({json:{...p,action:'stuck',should_update:true,labels:[...p.labels.filter(x=>!x.startsWith('factory:')),'factory:stuck'],comment_body:p.has_stuck?'':mark(p,'collect-stuck')+'\\n## Automatic delivery stopped\\nRun ID: '+p.run_id+'\\nReason: '+reason+'\\nNo pull request was created. The Issue was moved to Stuck for human inspection.'}});\n  if(res.error!==undefined||typeof res.statusCode!=='number')continue; // runner unavailable: stay in Building, retry with the same run ID\n  if(p.lifecycle==='factory:building'&&res.statusCode===409&&b?.error?.code==='no_changes'){stuck('The execution succeeded but produced no changes to deliver.');continue;}\n  if(p.lifecycle==='factory:building'&&res.statusCode===409&&b?.error?.code==='branch_violation'){stuck('Branch isolation check failed; operator inspection is required.');continue;}\n  if(res.statusCode===200&&b&&b.delivered===true&&b.run_id===p.run_id&&b.branch===p.branch&&/^[0-9a-f]{40}$/.test(String(b.commit))&&Number.isInteger(b.files_changed)&&validChanges(b.changes,b.files_changed))\n    out.push({json:{...p,action:'create_pr',commit:b.commit,base_commit:String(b.base_commit||''),files_changed:b.files_changed,changes:b.changes,validation:validation(b.validation),flags:flags(b.flags)}});\n  // 502 (retry), 503, 401, 404 or any other response: preserve Building and retry on the next poll\n}\nreturn out;"
       },
       "id": "cr-validate",
       "name": "Validate delivery",
@@ -381,7 +381,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const plans=$('Validate delivery').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json; if(res.statusCode!==200||!Array.isArray(res.body)||res.body.length>=100)throw new Error('Cannot list existing pull requests; no pull request was created');\n  const closes=new RegExp('(?:^|\\\\s)Closes #'+p.number+'(?!\\\\d)','i');\n  const matches=pr=>pr.head?.ref===p.branch&&String(pr.head?.repo?.full_name).toLowerCase()===(p.owner+'/'+p.repo).toLowerCase()&&pr.base?.ref===p.base_branch&&closes.test(String(pr.body||''))&&pr.head?.sha===p.commit;\n  if(res.body.length>1||(res.body.length===1&&!matches(res.body[0])))throw new Error('An existing pull request does not match the verified execution; no duplicate was created');\n  const body=['Closes #'+p.number,'','## Implementation summary','_Derived by the runner from Git (base commit to delivered commit); no agent-written text is included._','',\n   '- Files changed: '+p.changes.file_count+' (+'+p.changes.additions+' / -'+p.changes.deletions+' lines)',...p.changes.files.map(f=>'  - `'+({A:'added',M:'modified',D:'deleted',T:'type changed'}[f.status])+'` `'+clean(f.path,300).trim()+'` '+(f.additions===null?'(binary)':'(+'+f.additions+' / -'+f.deletions+')')),...(p.changes.truncated?['  - ... and '+(p.changes.file_count-p.changes.files.length)+' more files']:[]),'',\n   '## Delivered change (verified by the runner)','- Run ID: '+p.run_id,'- Branch: '+p.branch,'- Base commit: '+p.base_commit,'- Delivered commit: '+p.commit,'',\n   '## Test results','No test results were recorded by the runner for this execution. Run the repository tests during human review before merging.','',\n   '## Provenance','- Specification: '+p.spec_url,'- Product Owner approval: '+p.approval_url,'',\n   'This pull request was created automatically. Human review and merge are required; automation never approves or merges.'].join('\\n');\n  out.push({json:{...p,action:res.body.length?'reuse':'create',pr_title:'Issue #'+p.number+': '+p.issue_title,pr_body:body}});\n}\nreturn out;"
+        "jsCode": "const plans=$('Validate delivery').all().map(x=>x.json),out=[];\nconst clean=(x,max)=>String(x??'').replace(/(?:github_pa[t]_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\\s+\\S+/gi,'[REDACTED]').replace(/[\\r\\n<>|`]/g,' ').slice(0,max);\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json; if(res.statusCode!==200||!Array.isArray(res.body)||res.body.length>=100)throw new Error('Cannot list existing pull requests; no pull request was created');\n  const closes=new RegExp('(?:^|\\\\s)Closes #'+p.number+'(?!\\\\d)','i');\n  const matches=pr=>pr.head?.ref===p.branch&&String(pr.head?.repo?.full_name).toLowerCase()===(p.owner+'/'+p.repo).toLowerCase()&&pr.base?.ref===p.base_branch&&closes.test(String(pr.body||''))&&pr.head?.sha===p.commit;\n  if(res.body.length>1||(res.body.length===1&&!matches(res.body[0])))throw new Error('An existing pull request does not match the verified execution; no duplicate was created');\n  if(p.lifecycle==='factory:your-qa'&&!res.body.length)continue;\n  const {validation,flags}=p;\n  const warning=flags.total?['## Warning','',...flags.items.map(f=>'- '+f.type+' `'+f.path+'` ('+f.status+')'),\n    ...(flags.total>flags.items.length?['- and '+(flags.total-flags.items.length)+' more']:[]),'']:[];\n  const results=validation?['- Status: '+validation.status,\n    '- Profiles: '+(validation.profiles.map(id=>'`'+id+'`').join(', ')||'None'),\n    ...validation.commands.map(c=>'- `'+c.id+'`: '+c.status+', exit code '+c.exit_code+', duration '+c.duration+' s')\n  ]:['Validation result unavailable'];\n  const body=[...warning,'Closes #'+p.number,'','## Implementation summary','_Derived by the runner from Git (base commit to delivered commit); no agent-written text is included._','',\n   '- Files changed: '+p.changes.file_count+' (+'+p.changes.additions+' / -'+p.changes.deletions+' lines)',...p.changes.files.map(f=>'  - `'+({A:'added',M:'modified',D:'deleted',T:'type changed'}[f.status])+'` `'+clean(f.path,300).trim()+'` '+(f.additions===null?'(binary)':'(+'+f.additions+' / -'+f.deletions+')')),...(p.changes.truncated?['  - ... and '+(p.changes.file_count-p.changes.files.length)+' more files']:[]),'',\n   '## Delivered change (verified by the runner)','- Run ID: '+p.run_id,'- Branch: '+p.branch,'- Base commit: '+p.base_commit,'- Delivered commit: '+p.commit,'',\n   '## Validation',...results,'',\n   '## Provenance','- Specification: '+p.spec_url,'- Product Owner approval: '+p.approval_url,'',\n   'This pull request was created automatically. Human review and merge are required; automation never approves or merges.'].join('\\n');\n  out.push({json:{...p,action:res.body.length?'reuse':'create',pr_title:'Issue #'+p.number+': '+p.issue_title,pr_body:body}});\n}\nreturn out;"
       },
       "id": "cr-plan",
       "name": "Plan pull request",
@@ -508,7 +508,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const plans=$('Plan pull request').all().map(x=>x.json),out=[];\nfor(const [n,r] of $input.all().entries()){\n  const p=plans[r.pairedItem?.item??n]; if(!p)continue;\n  const res=r.json,list=res.body;\n  if(res.statusCode!==200||!Array.isArray(list)||list.length!==1)throw new Error('Expected exactly one pull request for the verified branch; delivery requires inspection');\n  const pr=list[0],closes=new RegExp('(?:^|\\\\s)Closes #'+p.number+'(?!\\\\d)','i');\n  if(pr.head?.ref!==p.branch||String(pr.head?.repo?.full_name).toLowerCase()!==(p.owner+'/'+p.repo).toLowerCase()||pr.base?.ref!==p.base_branch||!closes.test(String(pr.body||''))||pr.head?.sha!==p.commit)throw new Error('The pull request does not match the verified execution');\n  out.push({json:{...p,should_update:false,labels:p.labels,comment_body:p.has_delivered?'':'<!-- basic-a:collect-delivered:'+p.sid+':'+p.run_id+' -->\\n## Automatic delivery completed\\nRun ID: '+p.run_id+'\\nPull request: #'+pr.number+'\\nDelivered commit: '+p.commit+'\\nThe Issue moves to Your QA through the existing pull request tracking. Human review and merge are required.'}});\n}\nreturn out;"
+        "jsCode": "const out=[];\nfor(const [n,r] of $input.all().entries()){\n  const p=$('Plan pull request').itemMatching(n).json;\n  const res=r.json,list=res.body;\n  if(res.statusCode!==200||!Array.isArray(list)||list.length!==1)throw new Error('Expected exactly one pull request for the verified branch; delivery requires inspection');\n  const pr=list[0],closes=new RegExp('(?:^|\\\\s)Closes #'+p.number+'(?!\\\\d)','i');\n  if(pr.head?.ref!==p.branch||String(pr.head?.repo?.full_name).toLowerCase()!==(p.owner+'/'+p.repo).toLowerCase()||pr.base?.ref!==p.base_branch||!closes.test(String(pr.body||''))||pr.head?.sha!==p.commit)throw new Error('The pull request does not match the verified execution');\n  if(!Number.isSafeInteger(pr.number)||pr.number<1)throw new Error('Invalid verified pull request number');\n  const needs_flag=p.flags.total>0&&!pr.labels?.some(label=>label.name==='factory:flagged');\n  out.push({json:{...p,pr_number:pr.number,needs_flag,should_update:false,labels:p.labels,comment_body:(p.has_delivered||!p.validation)?'':'<!-- basic-a:collect-delivered:'+p.sid+':'+p.run_id+' -->\\n## Automatic delivery completed\\nRun ID: '+p.run_id+'\\nPull request: #'+pr.number+'\\nDelivered commit: '+p.commit+'\\nThe Issue moves to Your QA through the existing pull request tracking. Human review and merge are required.'},pairedItem:{item:n}});\n}\nreturn out;"
       },
       "id": "cr-confirm",
       "name": "Confirm pull request",
@@ -787,6 +787,239 @@
         2840,
         40
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cr-needs-pr-flag-condition",
+              "leftValue": "={{$json.needs_flag}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cr-needs-pr-flag",
+      "name": "Needs PR flag?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4500,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "url": "={{'https://api.github.com/repos/'+$('Confirm pull request').item.json.owner+'/'+$('Confirm pull request').item.json.repo+'/labels/factory%3Aflagged'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "cr-find-flag",
+      "name": "Find flagged label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4700,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cr-flag-missing-condition",
+              "leftValue": "={{$json.statusCode === 404}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cr-flag-missing",
+      "name": "Flagged label missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4900,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Confirm pull request').item.json.owner+'/'+$('Confirm pull request').item.json.repo+'/labels'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {name: 'factory:flagged', color: 'd93f0b', description: 'Runner flagged changes for human review'} }}"
+      },
+      "id": "cr-create-flag",
+      "name": "Create flagged label",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5100,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "={{'https://api.github.com/repos/'+$('Confirm pull request').item.json.owner+'/'+$('Confirm pull request').item.json.repo+'/issues/'+$('Confirm pull request').item.json.pr_number+'/labels'}}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json",
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {labels: ['factory:flagged']} }}"
+      },
+      "id": "cr-attach-flag",
+      "name": "Add flagged label to PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5500,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if($json.statusCode!==200||$json.body?.name!=='factory:flagged')throw new Error('GitHub PR flag operation failed; retry the delivery');\nreturn {json:$json};"
+      },
+      "id": "cr-verify-flag",
+      "name": "Verify flagged label exists",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if($json.statusCode!==201||$json.body?.name!=='factory:flagged')throw new Error('GitHub PR flag operation failed; retry the delivery');\nreturn {json:$json};"
+      },
+      "id": "cr-verify-create-flag",
+      "name": "Verify flagged label created",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5300,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if($json.statusCode!==200||!Array.isArray($json.body)||!$json.body.some(label=>label?.name==='factory:flagged'))throw new Error('GitHub PR flag operation failed; retry the delivery');\nreturn {json:$('Confirm pull request').item.json};"
+      },
+      "id": "cr-verify-attach-flag",
+      "name": "Verify PR flag applied",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5700,
+        -200
+      ]
     }
   ],
   "connections": {
@@ -1002,7 +1235,7 @@
       "main": [
         [
           {
-            "node": "Needs comment?",
+            "node": "Needs PR flag?",
             "type": "main",
             "index": 0
           }
@@ -1091,6 +1324,108 @@
       ]
     },
     "Plan question or release": {
+      "main": [
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs PR flag?": {
+      "main": [
+        [
+          {
+            "node": "Find flagged label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs comment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find flagged label": {
+      "main": [
+        [
+          {
+            "node": "Flagged label missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flagged label missing?": {
+      "main": [
+        [
+          {
+            "node": "Create flagged label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Verify flagged label exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create flagged label": {
+      "main": [
+        [
+          {
+            "node": "Verify flagged label created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify flagged label created": {
+      "main": [
+        [
+          {
+            "node": "Add flagged label to PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify flagged label exists": {
+      "main": [
+        [
+          {
+            "node": "Add flagged label to PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add flagged label to PR": {
+      "main": [
+        [
+          {
+            "node": "Verify PR flag applied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify PR flag applied": {
       "main": [
         [
           {

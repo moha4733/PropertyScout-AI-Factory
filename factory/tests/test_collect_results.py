@@ -20,6 +20,15 @@ COLLECT = ROOT / 'workflows' / 'collect-results.json'
 BRANCH = 'factory/' + base.IntegrationBase.RUN
 
 
+class CollectResultsFixtureTests(unittest.TestCase):
+    def test_runner_validation_and_pr_flags_without_services(self):
+        result = subprocess.run(
+            ['node', str(Path(__file__).with_name('collect_results_fixture.cjs'))],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class CollectBase(base.IntegrationBase):
     workflow = COLLECT
     resubmits = 0  # runs repeated after host-noise cleanup_failed (see finish)
@@ -118,7 +127,7 @@ class CollectResultsTests(CollectBase):
         self.assertIn('  - `added` `runner-fixture.txt` (+1 / -0)', pr['body'])
         self.assertNotIn('Fixture completed', pr['body'])
         self.assertNotIn('Reported by the Codex agent', pr['body'])
-        self.assertIn('No test results were recorded by the runner', pr['body'])
+        self.assertIn('## Validation\n- Status: not_applicable', pr['body'])
         self.assertEqual(self.github.lifecycle, ['factory:building'])  # Your QA comes from Track Pull Requests
         self.assertEqual(len(self.github.bodies('<!-- basic-a:collect-delivered:')), 1)
         self.assertEqual(self.git('rev-parse', 'main'), self.base)
