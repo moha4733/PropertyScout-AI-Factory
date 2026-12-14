@@ -1,0 +1,106 @@
+ADV-02 smoke test 2026-12-14T19:52:24Z, commit b38ea2479ddc8e1bff66819a1106ecef1bb021ac (fake model endpoint, no credentials)
+
+== A. Account isolation and launcher privileges (as factory-runner)
+PASS  runner cannot use the Docker socket
+PASS  runner cannot use /var/run/docker.sock
+PASS  runner cannot read the launcher config
+PASS  runner cannot modify the launcher
+PASS  runner cannot replace the pinned docker CLI
+PASS  runner cannot write the sudoers drop-in
+PASS  runner cannot create files beside the launcher
+PASS  runner cannot run another program as root
+PASS  runner may run only the launcher (single sudoers entry) (yes)
+PASS  home directory permissions unchanged (<operator-home> 700 <operator>:staff
+<runner-home> 700 factory-runner:staff)
+PASS  runner cannot list the operator's home
+PASS  runner cannot read the operator's secrets
+PASS  runner cannot read the model key file
+PASS  work root mode and owner (700:factory-runner)
+PASS  work root has exactly two ACL entries (<operator>, factory-runner) (2)
+PASS  work root ACL names only those users (user:factory-runner user:<operator> )
+
+== B. Launcher rejects bad arguments (expect exit 125, no container)
+PASS  launcher arguments [] (125)
+PASS  launcher arguments [start] (125)
+PASS  launcher arguments [start ../x] (125)
+PASS  launcher arguments [start a b] (125)
+PASS  launcher arguments [run x] (125)
+PASS  launcher arguments [start x;id] (125)
+PASS  launcher arguments [start -x] (125)
+PASS  launcher arguments [start x.lock] (125)
+PASS  launcher arguments [stop] (125)
+PASS  launcher arguments [start aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] (125)
+PASS  launcher arguments [--help] (125)
+PASS  no agent container was created (0)
+
+== C. Symlink and path attacks on the mount sources
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+PASS  work directory symlink is rejected (125)
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+PASS  session directory symlink is rejected (125)
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+PASS  no container after rejected launches (0)
+INFO  Docker VM memory available: 1813 MiB (need 1200)
+
+== D. Controlled run: real Codex 0.172.0 in the container against the fake endpoint
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+job-working-directory: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+chdir: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+PASS  launcher exit code (0)
+PASS  structured result read from Codex events ({"status": "completed", "summary": "controlled smoke run", "question": ""})
+PASS  Codex reported a session (thread) id
+      env names: ['CODEX_HOME', 'HOME', 'NODE_VERSION', 'PATH', 'YARN_VERSION']
+      mounts: {'/work': '<shared>/factory-work/smoke-run1', '/session': '<shared>/factory-work/.agent-sessions/smoke-run1'}
+      POLICY OK
+PASS  container policy (docker inspect)
+      uid_gid: 502:20
+      env_names: CHARSET CODEX_APPLY_PATCH_PRESERVE_LINE_ENDINGS CODEX_CI CODEX_HOME CODEX_MANAGED_BY_NPM CODEX_MANAGED_PACKAGE_ROOT CODEX_SESSION_ID CODEX_THREAD_ID CODEX_TOOL_CALL_ID CODEX_VERSION COLORTERM GH_PAGER GIT_PAGER HOME HOSTNAME LANG LC_ALL LC_COLLATE LC_CTYPE NODE_VERSION NO_COLOR OLDPWD PAGER PATH PWD SHLVL TERM YARN_VERSION 
+      secret_like_env_count: 0
+      model_key_file: absent
+      docker_socket: absent
+      root_fs_write: denied
+      work_write: ok
+      internet_ip: blocked
+      internet_dns: blocked
+      network_gateway: blocked
+      host_internal: blocked
+      proxy_reachable: yes
+      git_inside_work_tree: fatal: not a git repository: (null)
+      mounts_rw: /session /tmp /work 
+PASS  agent runs as the mapped non-root user (502:20)
+PASS  no secret-like environment variable in the agent (0)
+PASS  model key file not visible to the agent (absent)
+PASS  Docker socket not visible to the agent (absent)
+PASS  root filesystem is read-only (denied)
+PASS  worktree is writable (ok)
+PASS  no direct internet (IP) (blocked)
+PASS  no DNS resolution (blocked)
+PASS  network gateway unreachable (blocked)
+PASS  host.docker.internal unreachable (blocked)
+PASS  only the model endpoint is reachable (yes)
+INFO  git inside the container: fatal: not a git repository: (null)  (Codex started regardless: result above)
+PASS  runner can modify and delete files the agent created
+PASS  runner sees the agent's changes with Git
+PASS  worktree Git pointer unchanged and regular
+
+== E. Stop, status and continuation with the same session
+PASS  stop removes the container (0)
+PASS  container is gone (0)
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: Permission denied
+PASS  continuation launcher exit code (0)
+PASS  continuation reuses the session id (01a2761d-223e-79a2-93ed-a5883015a841)
+PASS  continuation result ({"status": "completed", "summary": "controlled smoke run", "question": ""})
+PASS  start without a launch permit is refused (125)
+
+== F. Cleanup
+PASS  no agent containers left (0)
+PASS  model endpoint container untouched and healthy
+
+== RESULT: 57 passed, 0 failed
+log: <operator-home>/factory-runtime/adv02-macos/results-20261214-205224.txt

@@ -250,3 +250,11 @@ https.request = (options, reply) => {
    existing native executable validation. The fixture checks transport and
    isolation. Use a Responses-compatible SSE fixture or a qualified model
    account separately to verify real Codex question and resume behavior.
+
+## ADV-02 live verification on macOS (human-directed corrections, 2026-12-14)
+
+After delivery of PR #46 the Product Owner's session added the launcher mount-source pinning, the pinned Docker CLI path, the macOS
+scripts and documentation, and corrected the Node image ID typo (`...85f5`). Results: runner suite 88 tests OK, factory suite 84 OK;
+live smoke test with a fake model endpoint 57 passed / 0 failed (`factory/docs/evidence/adv02-smoke-2026-12-14.txt`); real proxy
+checks 7 passed; one real minimal Codex call 5 passed (operator-reported). Acceptance-criteria mapping, residual risks (mount-source
+race, no `git` in the container, memory) and interventions are in `factory/docs/evidence/adv02-docker-isolation-2026-12-14.json`.

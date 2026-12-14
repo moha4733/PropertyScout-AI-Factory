@@ -1,0 +1,108 @@
+{
+  "subject": "ADV-02 Issue #45 / PR #46: Codex coding agent in an isolated Docker container (container mode)",
+  "date": "2026-12-14",
+  "delivery": {
+    "factory_run": "issue-45-7702087155",
+    "delivered_commit": "b38ea2479ddc8e1bff66819a1106ecef1bb021ac",
+    "base": "826edce",
+    "factory_flow": "approval -> automatic start -> 1 agent question (q1, answered by the Product Owner) -> continuation -> independent validation passed -> branch delivery -> PR #46 (automatic); about 13 minutes from start to PR",
+    "scope": "14 files, only factory/runner/**; no existing test file modified, no flags"
+  },
+  "human_corrections_after_delivery": [
+    "Launcher: mount-source pinning by (device, inode), re-verified immediately before docker start; Docker CLI path changed to the root-owned copy /usr/local/libexec/factory/docker (the Homebrew-style /usr/local/bin/docker is a dangling link on the host)",
+    "Documentation typo: Node 24 Alpine image ID in the T004 evidence and the runner README ended ...85d5; the verified value is ...85f5 (local image, repository digest and the parent of the T004 runtime image)",
+    "macOS installation, smoke-test, real-proxy and rollback scripts added (factory/runner/container/macos/)",
+    "Key input: pasted keys can arrive wrapped in terminal paste markers; hidden-input handling and validation fixed (tested with synthetic keys only)"
+  ],
+  "tests": {
+    "unit_runner_suite": "88 tests OK (83 delivered + 5 launcher pinning tests), 0 skipped",
+    "unit_factory_suite": "84 tests OK",
+    "smoke_fake_model_endpoint": "57 passed, 0 failed (log: adv02-smoke-2026-12-14.txt; real Codex 0.172.0 in the container, no credentials, no API credit)",
+    "real_proxy": "7 passed, 0 failed (operator-reported: proxy healthy, GET /v1/responses and POST /v1/models refused with 404, invalid empty request answered 400 by OpenAI = key accepted, no key text in container metadata, key file invisible from the agent network, no internet from the agent network)",
+    "real_codex_call": "5 passed, 0 failed (operator-reported: launcher exit 0, structured result completed, session id reported, worktree unchanged, no agent containers left; one minimal model call)"
+  },
+  "isolation_evidence": {
+    "runner_cannot": [
+      "use the Docker socket",
+      "read launcher config",
+      "modify the launcher, pinned Docker CLI or sudoers drop-in",
+      "run any other program as root",
+      "read the operator home or secrets or the model key"
+    ],
+    "launcher": "single sudoers entry; 11 malformed invocations rejected with exit 125 and no container; symlinked work or session directories rejected",
+    "container_policy": "non-root mapped UID, all capabilities dropped, no-new-privileges, read-only root, 4 GiB / 2 CPU / 128 PID limits, exactly two bind mounts (/work, /session) plus tmpfs, no ports, no socket, no secret-like environment variables",
+    "agent_network": "internal Docker network; direct IP, DNS, gateway and host.docker.internal unreachable; only the model proxy reachable",
+    "key": "held only by the proxy container (read-only mount of a mode-600 file the runner cannot read); never printed, logged, or passed in arguments",
+    "home_directories": "permissions unchanged (checked before and after installation)"
+  },
+  "acceptance_criteria": [
+    {
+      "id": 1,
+      "status": "met",
+      "evidence": "agent-image/Dockerfile pins the Node base by digest and Codex 0.172.0 (arm64); non-root; image tag only in launcher config; verified by 10-build.sh (codex-cli 0.172.0)"
+    },
+    {
+      "id": 2,
+      "status": "met",
+      "evidence": "root-owned launcher, one sudoers entry naming only the launcher, grammar start|stop|status plus strict run id, all flags fixed; smoke sections A and B; test_container and test_launcher_pinning"
+    },
+    {
+      "id": 3,
+      "status": "met",
+      "evidence": "docker inspect policy check in the smoke test (user, capabilities, read-only root, no-new-privileges, limits)"
+    },
+    {
+      "id": 4,
+      "status": "met",
+      "evidence": "exactly two rw bind mounts, no socket/home/secrets; launcher resolves and rejects symlinks and anything outside the work root; pinning re-check before start (residual race documented)"
+    },
+    {
+      "id": 5,
+      "status": "met",
+      "evidence": "internal network; reverse proxy forwards only POST /v1/responses to api.openai.com; probes from the agent network blocked everywhere else"
+    },
+    {
+      "id": 6,
+      "status": "met",
+      "evidence": "key only in the proxy; agent environment has no secret-like variables; real proxy test confirmed key accepted upstream and absent from container metadata"
+    },
+    {
+      "id": 7,
+      "status": "met",
+      "evidence": "start/stop/status via launcher; container named by run id and removed on stop; restart cleanup, timeout stop and cleanup_failed gate covered by unit tests; smoke E confirms removal"
+    },
+    {
+      "id": 8,
+      "status": "met_with_scope_note",
+      "evidence": "same session id on continuation (smoke E and real call); existing runner tests (88) cover limit, validation, binding, delivery, one active task, result format. A full automatic task in container mode through n8n is still to be demonstrated after runner activation"
+    },
+    {
+      "id": 9,
+      "status": "met_unit_level",
+      "evidence": "preflight failure returns isolation_unavailable with no host fallback (test_preflight_failure_has_no_host_fallback); not exercised live"
+    },
+    {
+      "id": 10,
+      "status": "met",
+      "evidence": "no workflow files changed; factory suite 84 OK"
+    },
+    {
+      "id": 11,
+      "status": "met",
+      "evidence": "fake-launcher tests (no Docker/AI tokens) plus the documented manual negative checks, executed live"
+    },
+    {
+      "id": 12,
+      "status": "met",
+      "evidence": "README (installation, policy, known limits), openapi.json, verification.md, macOS README and this evidence file"
+    }
+  ],
+  "known_limits": [
+    "mount-source race narrowed not eliminated (only runner account or operator could exploit)",
+    "git does not work inside the container (not a git repository); Codex still completes",
+    "Docker VM about 3.9 GiB; runs need about 1.2-1.5 GiB available",
+    "getcwd warnings appeared in the first smoke log when the script was started from a directory the runner cannot read; scripts now cd to / first",
+    "one shared Docker engine owned by the operator"
+  ],
+  "sanitization": "no credentials, tokens, keys, e-mail addresses, or home directory names; paths replaced by placeholders"
+}

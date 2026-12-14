@@ -159,7 +159,7 @@ the manual checks in [verification.md](verification.md) before enabling the flag
    sudo docker pull --platform linux/arm64 node:24.22.3-alpine
    factory_node_id=$(sudo docker image inspect --format '{{.Id}}' node:24.22.3-alpine)
    factory_node_digest=$(sudo docker image inspect --format '{{index .RepoDigests 0}}' node:24.22.3-alpine)
-   test "$factory_node_id" = 'sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85d5' &&
+   test "$factory_node_id" = 'sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5' &&
      sudo docker build --platform linux/arm64 --build-arg "NODE_BASE=$factory_node_digest" \
        -t factory-agent:0.172.0 /root/factory-build/agent-image &&
      sudo docker build --platform linux/arm64 --build-arg "NODE_BASE=$factory_node_digest" \
@@ -168,8 +168,8 @@ the manual checks in [verification.md](verification.md) before enabling the flag
 
    Use the local root Docker endpoint configured for the launcher for all
    installation commands. On macOS use an appropriate root-owned staging path
-   in place of `/root/factory-build`. The Docker CLI installed at
-   `/usr/local/bin/docker` and its resolved target must be root-controlled.
+   in place of `/root/factory-build`. The Docker CLI used by the launcher is the
+   root-owned copy `/usr/local/libexec/factory/docker` (copy the signed CLI there; its parents must be root-controlled).
    Keep the runner out of the Docker access group and restrict socket access
    to trusted administrators.
 2. Install `container/launcher.py` as `/usr/local/libexec/factory-agent`,
@@ -245,3 +245,29 @@ resource ceilings cover container CPU, memory, PIDs and tmpfs. Provision
 host disk limits separately for task files and session/event storage. Git
 commands that require the linked source clone's metadata run on the trusted
 runner. The agent can read and edit the task files under `/work`.
+
+### macOS with Docker Desktop
+
+`container/macos/` contains tested installation, smoke-test, real-proxy and rollback scripts for a MacBook running Docker Desktop
+(see [its README](container/macos/README.md)). Docker Desktop's engine and file sharing run as the operator, so the work root is
+`/Users/Shared/factory-work` (owner: runner account, mode 700, inherited ACL entries for the operator and the runner; no home
+directory permission changes). The installer never overwrites a file it did not install and the rollback removes only unmodified
+files recorded in a hash manifest. Run the scripts from any directory: they change to `/` before switching accounts, because the
+runner account cannot read the operator's directories and would otherwise print `getcwd: cannot access parent directories`
+warnings (harmless, but visible in older logs).
+
+### Known limits and residual risks
+
+1. **Mount-source race (TOCTOU).** The launcher validates the two mount paths (absolute, no symlinks, under the work root), pins them
+   by (device, inode) and re-verifies them immediately before `docker start`; a change in between is refused and the container is
+   removed (exit 125). The race is narrowed to the daemon's mount step, not eliminated. Exploiting it needs write access to a
+   directory entry under the work root at that instant: the runner account (already trusted with the delivery token) or the
+   operator. The agent cannot, because it writes only inside its two mounts and the runner rejects symlinks it creates.
+2. **Git inside the container.** The worktree's `.git` pointer targets a host path that is not mounted, so Git commands fail inside the
+   container (`not a git repository`). Codex 0.172.0 starts and completes regardless (verified live); the trusted runner performs all
+   Git work. Tasks that need `git` in the agent will not work in container mode.
+3. **Memory.** Docker Desktop's VM had about 3.9 GiB with about 1.8-2.2 GiB available alongside the other services. A run needs roughly
+   1.2-1.5 GiB; the launcher's 4 GiB figure is a ceiling, not a reservation. The scripts refuse to run a real call below 1,200 MiB
+   (smoke test) or 1,500 MiB (real call) of available VM memory; close heavy applications first.
+4. **Shared engine.** Docker Desktop has one engine, owned by the operator. Isolation relies on the internal network, dropped
+   capabilities, read-only root filesystem, two bind mounts and no socket, each verified by the smoke test.
