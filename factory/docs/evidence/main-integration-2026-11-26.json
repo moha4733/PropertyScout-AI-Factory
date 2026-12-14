@@ -1,0 +1,439 @@
+{
+  "observed_at_utc": "2026-12-01T12:12:11.580308+00:00",
+  "status": "ACTIVE: all three main Basic A workflows activated with explicit Product Owner approval; successful scheduled executions verified",
+  "source_revision": "d37eaaedcce169bb94e4eb0898d5ac9c632aee31",
+  "target_repository": "moha4733/PropertyScout-AI-Factory",
+  "runtime": "n8n / http://localhost:5678",
+  "workflows": [
+    {
+      "id": "vbasfFNE8atSJ057",
+      "name": "Refine Task",
+      "active": false
+    },
+    {
+      "id": "063WfIEJQxqCFnrV",
+      "name": "Start Task",
+      "active": false
+    },
+    {
+      "id": "koWohwEcy4LaNU2e",
+      "name": "Track Pull Requests",
+      "active": false
+    }
+  ],
+  "import_matches_reviewed_source_except_repository_inputs": true,
+  "preexisting_workflows_unchanged": 17,
+  "container_before": [
+    "/n8n 0deca3eda454cece0201e1066538c6c840c9141f4c9afeb02323fd6091d7bef1 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-21T13:21:07.928221292Z",
+    "/factory-t004-n8n 2927f25369f08d772788b1ae3fe34a404f6209fb43ecc81f5db3976283f7a963 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-26T14:02:07.900017637Z"
+  ],
+  "container_after": [
+    "/n8n 0deca3eda454cece0201e1066538c6c840c9141f4c9afeb02323fd6091d7bef1 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-21T13:21:07.928221292Z",
+    "/factory-t004-n8n 2927f25369f08d772788b1ae3fe34a404f6209fb43ecc81f5db3976283f7a963 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-26T14:02:07.900017637Z"
+  ],
+  "application_tracked_diff": false,
+  "test_environment_credential_and_workflows_retargeted": false,
+  "isolated_runtime_evidence": "factory/docs/evidence/basic-a-runtime-2026-11-26.json",
+  "credential": {
+    "name": "factory-basic-a-main-github",
+    "created": true,
+    "repository_selection": [
+      "moha4733/PropertyScout-AI-Factory"
+    ],
+    "permissions": {
+      "Issues": "read/write",
+      "Pull requests": "read",
+      "Metadata": "read (automatic)"
+    },
+    "other_permissions": "none",
+    "administrative_cli_credential_copied": false,
+    "id": "ZuZqvf4fs80k8H9L",
+    "bound_to_all_three_main_workflows": true,
+    "domain_settings": {
+      "allowedHttpRequestDomains": "domains",
+      "allowedDomains": "api.github.com"
+    },
+    "secret_printed_or_written_to_disk_for_checks": false,
+    "access_checks": [
+      {
+        "check": "main_repository_read",
+        "status": 200
+      },
+      {
+        "check": "main_issues_read",
+        "status": 200
+      },
+      {
+        "check": "main_pull_requests_read",
+        "status": 200
+      },
+      {
+        "check": "main_pr_reviews_read",
+        "status": 200
+      },
+      {
+        "check": "main_pr_timeline_read",
+        "status": 200
+      },
+      {
+        "check": "isolated_test_repository_denied",
+        "status": 404
+      },
+      {
+        "check": "contents_access_denied",
+        "status": 403
+      },
+      {
+        "check": "issues_write_create_probe_label",
+        "status": 201
+      },
+      {
+        "check": "issues_write_remove_probe_label",
+        "status": 204
+      }
+    ],
+    "temporary_probe_label_removed": true,
+    "encrypted_definition_unchanged_during_exclusion_import": true
+  },
+  "ollama": {
+    "endpoint": "http://host.docker.internal:11434/api/generate",
+    "tags_http_status": 200,
+    "model": "llama3.2:3b",
+    "model_available": true
+  },
+  "lifecycle_labels": "all nine verified present",
+  "preexisting_issues": {
+    "3": "excluded in all three imported main workflows",
+    "16": "excluded in all three imported main workflows",
+    "19": "excluded in all three imported main workflows"
+  },
+  "project": {
+    "number": 6,
+    "url": "https://github.com/users/moha4733/projects/6",
+    "mode": "manual board mirror; no Projects API credential or automation added",
+    "historical_configuration": "factory/docs/evidence/project-setup.md",
+    "current_api_verification": "blocked: host CLI lacks read:project",
+    "current_browser_verification": "attempted; Project tab rendered blank, configuration not observed",
+    "scope_expanded": false,
+    "configuration_modified": false
+  },
+  "scheduled_processing_enabled": true,
+  "exclusion_preflight": {
+    "proposed_source_commit": "eee4d61",
+    "configured_value": "19,3,16",
+    "read_only_result": {
+      "readOnly": true,
+      "issueCount": 4,
+      "prCount": 18,
+      "workflows": [
+        {
+          "name": "Refine Task",
+          "id": "vbasfFNE8atSJ057",
+          "active": false,
+          "excluded": "19,3,16",
+          "candidates": []
+        },
+        {
+          "name": "Start Task",
+          "id": "063WfIEJQxqCFnrV",
+          "active": false,
+          "excluded": "19,3,16",
+          "candidates": []
+        },
+        {
+          "name": "Track Pull Requests",
+          "id": "koWohwEcy4LaNU2e",
+          "active": false,
+          "excluded": "19,3,16",
+          "candidates": []
+        }
+      ]
+    },
+    "regression_tests_passed": 24,
+    "live_imported": true,
+    "review_pr": "https://github.com/moha4733/PropertyScout-AI-Factory/pull/23",
+    "merged_review_pr": "https://github.com/moha4733/PropertyScout-AI-Factory/pull/23"
+  },
+  "preservation_checks": {
+    "preexisting_workflows_unchanged": 17,
+    "application_tracked_diff": false,
+    "both_container_identities_images_states_start_times_unchanged": true,
+    "isolated_test_workflows_still_target_test_repo_and_original_test_credential": true,
+    "isolated_test_workflow_definitions_and_credential_bindings_unchanged": true,
+    "isolated_runtime_evidence_pass_record_preserved": true,
+    "github_credential_unchanged": true,
+    "excluded_issues_19_3_16_still_ideas": true,
+    "isolated_test_workflow_definitions_and_bindings_unchanged": true,
+    "both_containers_not_restarted_or_replaced": true
+  },
+  "tests": {
+    "command": "python3 -m unittest discover -s factory/tests -v",
+    "passed": 24,
+    "failures": 0,
+    "source_revision": "d37eaaedcce169bb94e4eb0898d5ac9c632aee31"
+  },
+  "activation_approval_received": true,
+  "latest_read_only_verification": {
+    "observed_at_utc": "2026-12-01T12:12:11.580308+00:00",
+    "all_three_main_workflows_active": true,
+    "scheduled_execution_success_verified": true,
+    "scheduled_execution_errors": 0,
+    "excluded_issues": [
+      19,
+      3,
+      16
+    ],
+    "runner_issue_submitted": false,
+    "runner_implemented": false
+  },
+  "activation": {
+    "method": "local n8n public API using existing n8n credential in container memory",
+    "container_restart_required": false,
+    "workflows": [
+      {
+        "id": "vbasfFNE8atSJ057",
+        "name": "Refine Task",
+        "active": true,
+        "statistics": [
+          {
+            "name": "data_loaded",
+            "count": 1,
+            "latest_event": "2026-12-01 09:19:51.936"
+          },
+          {
+            "name": "production_success",
+            "count": 1,
+            "latest_event": "2026-12-01 09:19:51"
+          }
+        ],
+        "triggers": [
+          [
+            "activated",
+            null
+          ]
+        ],
+        "execution_metadata": [
+          [
+            185,
+            "trigger",
+            "running",
+            "2026-12-01 09:19:51.250",
+            "2026-12-01 08:19:51.980"
+          ]
+        ]
+      },
+      {
+        "id": "063WfIEJQxqCFnrV",
+        "name": "Start Task",
+        "active": true,
+        "statistics": [
+          {
+            "name": "data_loaded",
+            "count": 1,
+            "latest_event": "2026-12-01 09:16:50.903"
+          },
+          {
+            "name": "production_success",
+            "count": 2,
+            "latest_event": "2026-12-01 09:18:50"
+          }
+        ],
+        "triggers": [
+          [
+            "activated",
+            null
+          ]
+        ],
+        "execution_metadata": [
+          [
+            184,
+            "trigger",
+            "running",
+            "2026-12-01 09:18:50.134",
+            "2026-12-01 08:18:50.986"
+          ]
+        ]
+      },
+      {
+        "id": "koWohwEcy4LaNU2e",
+        "name": "Track Pull Requests",
+        "active": true,
+        "statistics": [
+          {
+            "name": "data_loaded",
+            "count": 1,
+            "latest_event": "2026-12-01 09:19:51.973"
+          },
+          {
+            "name": "production_success",
+            "count": 1,
+            "latest_event": "2026-12-01 09:19:52"
+          }
+        ],
+        "triggers": [
+          [
+            "activated",
+            null
+          ]
+        ],
+        "execution_metadata": [
+          [
+            186,
+            "trigger",
+            "running",
+            "2026-12-01 09:19:51.252",
+            "2026-12-01 08:19:52.935"
+          ]
+        ]
+      }
+    ],
+    "observations": [
+      {
+        "observed_at_utc": "2026-12-01T09:15:20.092139+00:00",
+        "workflows": [
+          {
+            "id": "vbasfFNE8atSJ057",
+            "name": "Refine Task",
+            "active": true,
+            "statistics": [],
+            "triggers": [
+              [
+                "activated",
+                null
+              ]
+            ],
+            "execution_metadata": []
+          },
+          {
+            "id": "063WfIEJQxqCFnrV",
+            "name": "Start Task",
+            "active": true,
+            "statistics": [],
+            "triggers": [
+              [
+                "activated",
+                null
+              ]
+            ],
+            "execution_metadata": []
+          },
+          {
+            "id": "koWohwEcy4LaNU2e",
+            "name": "Track Pull Requests",
+            "active": true,
+            "statistics": [],
+            "triggers": [
+              [
+                "activated",
+                null
+              ]
+            ],
+            "execution_metadata": []
+          }
+        ]
+      },
+      {
+        "observed_at_utc": "2026-12-01T10:03:15.629624+00:00",
+        "workflows": [
+          {
+            "id": "vbasfFNE8atSJ057",
+            "name": "Refine Task",
+            "active": true,
+            "statistics": [
+              {
+                "name": "data_loaded",
+                "count": 1,
+                "latest_event": "2026-12-01 09:19:51.936"
+              },
+              {
+                "name": "production_success",
+                "count": 1,
+                "latest_event": "2026-12-01 09:19:51"
+              }
+            ],
+            "triggers": [
+              [
+                "activated",
+                null
+              ]
+            ],
+            "execution_metadata": [
+              [
+                185,
+                "trigger",
+                "running",
+                "2026-12-01 09:19:51.250",
+                "2026-12-01 08:19:51.980"
+              ]
+            ]
+          },
+          {
+            "id": "063WfIEJQxqCFnrV",
+            "name": "Start Task",
+            "active": true,
+            "statistics": [
+              {
+                "name": "data_loaded",
+                "count": 1,
+                "latest_event": "2026-12-01 09:16:50.903"
+              },
+              {
+                "name": "production_success",
+                "count": 2,
+                "latest_event": "2026-12-01 09:18:50"
+              }
+            ],
+            "triggers": [
+              [
+                "activated",
+                null
+              ]
+            ],
+            "execution_metadata": [
+              [
+                184,
+                "trigger",
+                "running",
+                "2026-12-01 09:18:50.134",
+                "2026-12-01 08:18:50.986"
+              ]
+            ]
+          },
+          {
+            "id": "koWohwEcy4LaNU2e",
+            "name": "Track Pull Requests",
+            "active": true,
+            "statistics": [
+              {
+                "name": "data_loaded",
+                "count": 1,
+                "latest_event": "2026-12-01 09:19:51.973"
+              },
+              {
+                "name": "production_success",
+                "count": 1,
+                "latest_event": "2026-12-01 09:19:52"
+              }
+            ],
+            "triggers": [
+              [
+                "activated",
+                null
+              ]
+            ],
+            "execution_metadata": [
+              [
+                186,
+                "trigger",
+                "running",
+                "2026-12-01 09:19:51.252",
+                "2026-12-01 08:19:52.935"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "execution_metadata_note": "With content saving disabled, soft-deleted execution rows retain initial running status; production_success counters establish successful completion. These counters refer to main n8n workflows."
+  }
+}

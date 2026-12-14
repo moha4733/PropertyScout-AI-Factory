@@ -1,0 +1,337 @@
+{
+  "title": "First end-to-end Basic B story: Issue #35 Danish price formatter",
+  "date": "2026-12-09",
+  "timeline_utc": [
+    [
+      "11:28:38",
+      "Product Owner filed Issue #35 with factory:ideas (human)"
+    ],
+    [
+      "11:29:53",
+      "Refine Task claimed the Issue and recorded the refinement request (+75 s)"
+    ],
+    [
+      "11:30:37",
+      "Specification comment 7549558452 posted by llama3.2:3b, label factory:ready-for-approval (44 s generation)"
+    ],
+    [
+      "11:37:27",
+      "Product Owner approved with 'factory approve 7549558452' (human)"
+    ],
+    [
+      "11:37:54",
+      "Start Task recorded the handoff automatically (+27 s), label factory:approved"
+    ],
+    [
+      "11:41",
+      "Basic B activated by the Product Owner (basic-b-switch.sh on): automatic_start_enabled=true, Collect Results active (human)"
+    ],
+    [
+      "11:42:40",
+      "Runner admitted run issue-35-7549726362 (Start Task run-intent 11:42:52 posted after admission)"
+    ],
+    [
+      "11:43:12",
+      "Run finished with status failed, error cleanup_failed (32 s)"
+    ],
+    [
+      "11:44:43",
+      "Collect Results posted the collect-stuck record; Issue moved to factory:stuck, no PR created"
+    ],
+    [
+      "12:47",
+      "Basic B switched off for maintenance (basic-b-switch.sh off) (human-requested, run by assistant)"
+    ],
+    [
+      "12:03:21",
+      "Retry prepared by a human action: Issue relabelled factory:stuck -> factory:waiting-for-you and 'factory feedback' comment 7550356381 posted (human)"
+    ],
+    [
+      "12:05:44",
+      "Refine Task generated new specification 7550414337 (+2 min 7 s after feedback); label waiting-for-you"
+    ],
+    [
+      "12:08:26",
+      "Product Owner approved 'factory approve 7550414337' (human)"
+    ],
+    [
+      "12:10:05",
+      "Start Task recorded new handoff 7550533015 automatically (+100 s)"
+    ],
+    [
+      "12:12",
+      "Basic B re-activated (human)"
+    ],
+    [
+      "12:14:24",
+      "Start Task posted run-intent for run issue-35-7550485216; runner admission failed on every 2-minute poll (12:14-12:2x), run unknown to runner (404), Issue stayed factory:approved"
+    ],
+    [
+      "12:2x",
+      "Operator recovery performed by the Product Owner: runner stopped, recovery lock .git/factory-runner-service.lock truncated from 85 to 0 bytes, isolated runner restarted"
+    ],
+    [
+      "12:24:25",
+      "Runner admitted run issue-35-7550485216 (202); Start Task posted start record 7550891064; Issue moved to factory:building automatically"
+    ],
+    [
+      "12:26:26",
+      "Collect Results published agent question q1-82a421b2 once (comment 7550942568); Issue moved to factory:waiting-for-you with label agent-question; development slot reserved (Issue #32 feature working on a real Codex run)"
+    ],
+    [
+      "12:50:57",
+      "Product Owner answered q1 'factory answer issue-35-7550485216 q1-82a421b2' (comment 7551570301), after the Codex package was completed (human)"
+    ],
+    [
+      "12:52:23",
+      "Issue label factory:approved (answer verified)"
+    ],
+    [
+      "12:54:25-12:54:26",
+      "Start Task recorded continuation for q1 (comment 7551662953); Issue back to factory:building; same session, branch and worktree resumed"
+    ],
+    [
+      "12:56:24",
+      "Agent question q2-a50d5a85 published (May the acceptance criterion use node --test application/src/utils/formatPrice.test.js on this runner?); Waiting for you + agent-question"
+    ],
+    [
+      "12:57:21",
+      "Product Owner answered q2 (comment 7551741155): yes, use the file form; preserve all original criteria and scope; no new dependencies (human)"
+    ],
+    [
+      "13:00:24-13:00:26",
+      "Continuation recorded (comment 7551819785); Issue factory:building; runner segment 13:00:24-13:00:35 (11 s) status succeeded"
+    ],
+    [
+      "13:00:35-16:50:22",
+      "No n8n executions: the host Mac was asleep for about 3 h 50 min (event log shows no Collect Results/Start Task executions in this interval); not a factory defect"
+    ],
+    [
+      "16:50:22-16:50:30",
+      "First Collect Results poll after wake: delivery requested, commit a158096 pushed to factory/issue-35-7550485216, PR #37 created by moha4733-factory-bot at 16:50:28, collect-delivered comment 7558869126"
+    ],
+    [
+      "16:51:23",
+      "Issue moved factory:building -> factory:your-qa automatically"
+    ],
+    [
+      "16:57:43",
+      "Product Owner merged PR #37 (merge commit 922e75a) (human)"
+    ],
+    [
+      "16:57:45",
+      "Issue #35 closed by the 'Closes #35' reference"
+    ],
+    [
+      "17:01:24",
+      "Track Pull Requests moved Issue #35 factory:your-qa -> factory:done automatically (+3 min 41 s after merge)"
+    ]
+  ],
+  "human_interventions": [
+    "File the Issue",
+    "Approve the specification",
+    "Activate Basic B (basic-b-switch.sh on)",
+    "Relabel Stuck -> Waiting for you and post feedback (retry)",
+    "Approve new specification",
+    "Re-activate Basic B",
+    "Operator recovery of the runner lock"
+  ],
+  "errors": [
+    {
+      "run": "issue-35-7549726362",
+      "code": "cleanup_failed",
+      "message": "Process cleanup requires operator intervention",
+      "analysis": "Probable cause (inferred from process start times, not yet confirmed from runner state): on the dedicated factory-runner user, macOS launched per-user launchd agents (cfprefsd, trustd, pkd, containermanagerd) during the run. They have parent pid 1, which belongs to root and is therefore not in the same-user census, so the census cannot attribute them and fails closed. Not a security failure; a functional defect of the process census on a dedicated macOS user.",
+      "confirmed_root_cause": "Controlled reproduction as factory-runner (real Codex, fake model, no tokens): status=failed error=cleanup_failed; unattributed PIDs 25086 and 25087, parent 1, executable .../Metadata.framework/Versions/A/Support/mdworker_shared (Spotlight importer started by launchd for files written in the worktree).",
+      "resolution": {
+        "pull_request": 36,
+        "branch": "fix-cleanup-launchd-helpers",
+        "change": "exact-path allowlist (LAUNCHD_HELPERS) for mdworker_shared and only as direct child of pid 1; all other unattributed processes still fail closed",
+        "tests": "7 new regression tests; runner suite 52 passed, factory suite 84 passed",
+        "status": "PR open for Product Owner review; not merged; Basic B switched off during maintenance (automatic_start_enabled=false, Collect Results inactive)"
+      }
+    },
+    {
+      "run": "issue-35-7550485216",
+      "code": "admission refused (inferred 503 recovery_required)",
+      "analysis": "After the cleanup_failed run, the runner's recovery marker (85 bytes in .git/factory-runner-service.lock of the runner's source clone) stayed set. A restarted runner reads it as recovery_required and refuses every submission. The maintenance procedure for PR 36 initially omitted the documented operator-recovery step.",
+      "evidence": [
+        "Start Task executions 3240-3245 failed at 'Confirm runner admission' every 2 minutes",
+        "GET /tasks/issue-35-7550485216 returned 404",
+        "GET /tasks/issue-35-7549726362 returned 200 status failed (cleanup_failed)"
+      ],
+      "recovery_procedure": [
+        "Stop the isolated runner",
+        "Inspect leftovers (worktrees, processes)",
+        "Truncate .git/factory-runner-service.lock of the runner source clone while the runner is stopped",
+        "Restart the runner; Start Task re-submits the same run ID on its next poll"
+      ],
+      "human_interventions_added": [
+        "Operator recovery (lock truncation and runner restart)"
+      ]
+    },
+    {
+      "run": "issue-35-7550485216",
+      "code": "agent tool failure reported as a question",
+      "message": "failed to spawn code-mode host /usr/local/libexec/factory/codex-code-mode-host: host executable was not found",
+      "analysis": "Deployment defect in setup-runner-user.sh: only the single bin/codex binary was copied into /usr/local/libexec/factory. Codex 0.172.0 is a package (codex-package.json: entrypoint bin/codex, pathDir codex-path) and needs bin/codex-code-mode-host next to bin/codex and codex-path/rg. The default model uses code mode, so both exec tool calls (including pwd) failed and the agent stopped with the question q1-82a421b2. The earlier fake-model tests used the plain exec_command tool, which does not need the host, so they passed.",
+      "reproduction": "Local fake model with features.code_mode=true: flat install -> 'host executable was not found'; full package layout -> 'HOST-WORKS 2' (no tokens)",
+      "fix": "setup-runner-user.sh installs the complete Codex package into /usr/local/libexec/factory/codex-package (root-owned), checks that bin/codex-code-mode-host, codex-path/rg and codex-package.json exist, and the launcher uses codex-package/bin/codex; verify-codex-tools.sh proves tool execution as factory-runner",
+      "status": "fix prepared; waiting for the Product Owner to reinstall and restart the runner, then answer the question to resume the existing session"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "minor",
+      "where": "AC-05 verification text",
+      "detail": "Original criterion covers null, undefined, NaN and non-numeric input; the AI-generated 'Verify' line checks only formatPrice(null) === ''."
+    },
+    {
+      "id": "F2",
+      "severity": "minor",
+      "where": "AC-06 verification text",
+      "detail": "Original criterion is about having no dependencies and not modifying package.json; the AI-generated 'Verify' line is formatPrice(undefined) === '', which is unrelated."
+    },
+    {
+      "id": "F3",
+      "severity": "minor",
+      "where": "AC-07 verification text",
+      "detail": "Original criterion is that the tests pass with node --test; the AI-generated 'Verify' line is formatPrice(NaN) === '', which does not verify the criterion."
+    },
+    {
+      "note": "Mitigation by design: original acceptance criteria are preserved verbatim and are authoritative; the Product Owner reviewed and approved the specification. Weak guidance does not change the requirements."
+    }
+  ],
+  "automatic_start_enabled_at_handoff": "false",
+  "collect_results_active_at_handoff": false,
+  "question_handling": {
+    "run": "issue-35-7550485216",
+    "question_id": "q1-82a421b2",
+    "question_text": "Can you restore the workspace tool host and retry this task?",
+    "automatic": [
+      "detected waiting_for_human",
+      "sanitized question published exactly once",
+      "Building -> Waiting for you + agent-question label",
+      "no automatic answer"
+    ],
+    "observation": "The question reports a tool/environment problem rather than a product decision; root cause under investigation (read-only).",
+    "status": "awaiting diagnosis; Product Owner has not answered"
+  },
+  "pull_request": {
+    "number": 37,
+    "head": "factory/issue-35-7550485216",
+    "base": "main",
+    "author": "moha4733-factory-bot",
+    "created_automatically": true,
+    "delivered_commit": "a1580960e07b646a3be80b74fa782fccee83aab6",
+    "parent": "c7ceae8",
+    "commit_author": "Factory Runner",
+    "files": [
+      "application/src/utils/formatPrice.js (+14)",
+      "application/src/utils/formatPrice.test.js (+21)"
+    ],
+    "dependencies_changed": false,
+    "closes": "#35",
+    "mergeable": "MERGEABLE",
+    "note": "PR body also contains a CodeRabbit release-notes block appended by a third-party GitHub app; the runner records no test results in the body"
+  },
+  "qa_review": {
+    "date": "2026-12-09",
+    "reviewer": "assistant (read-only, isolated worktree, nothing modified)",
+    "tests": {
+      "node 26.8.2 file form": "3/3 pass",
+      "node 26.8.2 directory form 'node --test application/src/utils'": "3/3 pass",
+      "node 24.21.0 file form": "3/3 pass",
+      "node 24.21.0 directory form": "FAIL (1 failed: Node 24 does not search a directory argument)"
+    },
+    "acceptance_criteria": {
+      "AC-01 formatPrice(2495000)": "PASS",
+      "AC-02 formatPrice(0)": "PASS",
+      "AC-03 formatPrice(-1500)": "PASS",
+      "AC-04 formatPrice(1999.6)": "PASS",
+      "AC-05 null/undefined/NaN/non-numeric -> '' without throwing": "PASS (also {}, [], true, Infinity, 'abc'; numeric string '1500' also returns '')",
+      "AC-06 no dependencies, package.json unchanged": "PASS",
+      "AC-07 tests pass with node --test": "PASS with caveat: file form passes on Node 24 and 26; directory form passes on Node 26.8.2 (runner) but fails on Node 24.21.0"
+    },
+    "scope": "exactly two added files, no other changes",
+    "observations": [
+      "Implementation uses Intl.NumberFormat('da-DK') with signDisplay 'negative' and CommonJS exports; correct under Node, but the Expo/React Native (Hermes) Intl support for da-DK and signDisplay was not verified",
+      "The criterion command in AC-07 depends on the Node version; the Product Owner allowed the file form in the answer to q2",
+      "Runner records no test result in the PR body (known limitation)"
+    ],
+    "verdict": "Ready for human review and merge; not merged by automation"
+  },
+  "execution_summary": {
+    "first_run": "issue-35-7549726362 failed cleanup_failed (32 s) -> fixed by PR 36",
+    "second_run": "issue-35-7550485216: admitted 12:24:24 after operator recovery; question q1 (tool host missing, deployment defect fixed in setup script); question q2 (verification command); succeeded 13:00:35; delivered 16:50:28 after host sleep",
+    "codex_segments_seconds": {
+      "segment_1": 17,
+      "segment_2": "about 120 (12:54:25 to question at 12:56:24)",
+      "segment_3": 11
+    },
+    "token_usage": "not recorded by the runner (raw Codex output is discarded); check the OpenAI usage page for 2026-12-09 12:24-13:01 UTC",
+    "failures": [
+      "cleanup_failed (macOS launchd helper, fixed PR 36)",
+      "runner recovery gate after restart (operator lock truncation)",
+      "missing codex-code-mode-host in the isolated install (fixed in setup-runner-user.sh)"
+    ],
+    "human_interventions_total": [
+      "file Issue",
+      "approve spec",
+      "activate Basic B",
+      "relabel + feedback to retry",
+      "approve new spec",
+      "re-activate Basic B",
+      "operator recovery (lock truncation + runner restart)",
+      "reinstall Codex package + restart runner",
+      "answer q1",
+      "answer q2"
+    ],
+    "automatic_steps": [
+      "refinement",
+      "handoff (x2)",
+      "run-intent and start",
+      "question publication (x2)",
+      "answer verification and continuation (x2)",
+      "branch delivery",
+      "PR creation by bot",
+      "Building -> Your QA"
+    ]
+  },
+  "final_status": {
+    "issue": "#35 closed, factory:done",
+    "pull_request": "#37 merged by the Product Owner (moha4733), never by automation",
+    "merge_commit": "922e75a",
+    "basic_b_active": true,
+    "runner": "idle, last run issue-35-7550485216 succeeded",
+    "wall_clock": "11:28:38 filed to 17:01:24 done (about 5 h 33 min, including about 3 h 50 min host sleep and the recovery work)",
+    "lifecycle_label_sequence": [
+      "factory:ideas",
+      "factory:refining",
+      "factory:ready-for-approval",
+      "factory:approved",
+      "factory:building",
+      "factory:stuck (first run)",
+      "factory:waiting-for-you",
+      "factory:approved",
+      "factory:building",
+      "factory:waiting-for-you + agent-question",
+      "factory:approved",
+      "factory:building",
+      "factory:waiting-for-you + agent-question",
+      "factory:approved",
+      "factory:building",
+      "factory:your-qa",
+      "factory:done"
+    ],
+    "lessons": [
+      "Process census must account for launchd-spawned helpers on a dedicated macOS user (PR 36)",
+      "A cleanup_failed run leaves a recovery marker that must be cleared by the operator before the next admission",
+      "Deployment must install the complete Codex package, not only bin/codex",
+      "Hosts that sleep delay polling workflows; keep the Mac awake during runs",
+      "Fake-model tests must exercise the same tool path (code mode) as the real default model"
+    ],
+    "next_run_prerequisite": "Run ~/factory-runtime/sync-source.sh while the runner is idle so the runner's clean clone includes merge 922e75a"
+  }
+}
