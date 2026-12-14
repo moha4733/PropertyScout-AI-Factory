@@ -137,3 +137,124 @@ Results on the Product Owner account: runner suite 74 tests OK, 0 skipped.
 ## Validation sandbox: /dev/null write (human-directed correction, 2026-12-14)
 
 Independent validation of the preserved ADV-01b worktree failed with 13 errors, `PermissionError: [Errno 1] Operation not permitted: '/dev/null'`, because Python `subprocess` with `DEVNULL` opens `/dev/null` read-write and the profile allowed only reads. The profile now additionally allows writing the literal path `/dev/null` and nothing else. Regression test `test_real_sandbox_allows_subprocess_devnull_only` runs a subprocess with all three streams on `DEVNULL` inside the real sandbox, and asserts that writing another host file and `/dev/zero` is still denied; it fails without the change.
+
+## Isolated agent container verification
+
+Run the in-process checks with
+`python3 -m unittest factory.runner.tests.test_container -v`. The tests use
+temporary directories, an in-memory launcher fake and a local SQLite fixture.
+They cover the argument grammar, mount boundaries, isolated network and proxy
+preflight, fixed Docker privilege and resource flags, sanitized command
+environment, no host fallback, timeout removal, cleanup errors, restart
+cleanup and reuse of the session and worktree. They require no Docker socket,
+model key, Git process, child process or network listener.
+
+| Check | Result in the feature worktree |
+| --- | --- |
+| Dedicated container tests | 8 passed |
+| Targeted existing delivery binding regression | Passed |
+| Python compilation, proxy JavaScript syntax and OpenAPI JSON parsing | Passed |
+| Full existing runner suite | Blocked in this workspace. Existing HTTP fixtures could not bind loopback and native sandbox checks were restricted. A delivery binding regression found in that attempt was fixed and rechecked separately. |
+| Image build, real Codex through the proxy, and live Docker isolation | Pending on the operator's Docker host. Docker was unavailable in the feature worktree. |
+
+### Product Owner live check with a fake upstream
+
+Use a disposable Docker installation matching the production engine and file
+sharing setup in the README. Copy and install the same root-owned launcher,
+configuration, sudoers rule and build files. Use a fresh work root and proxy
+with a dummy `sk-fixture` key file. To exercise the production proxy without
+a model account, use a test-only Node preload on the **proxy container**.
+Mount the following file read-only at `/fixture.cjs` and give that container
+`NODE_OPTIONS=--require=/fixture.cjs`. Leave these test settings out of the
+production deployment. The fixture intercepts the outgoing HTTPS request
+inside the proxy process and verifies its destination and authorization.
+
+```js
+const assert = require('node:assert/strict');
+const https = require('node:https');
+const { Readable, Writable } = require('node:stream');
+
+https.request = (options, reply) => {
+  assert.equal(options.hostname, 'api.openai.com');
+  assert.equal(options.port, 443);
+  assert.equal(options.path, '/v1/responses');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.headers.authorization, 'Bearer sk-fixture');
+  return new Writable({
+    write(_data, _encoding, done) { done(); },
+    final(done) {
+      const stream = Readable.from(['data: {"fixture":true}\n\n']);
+      stream.statusCode = 200;
+      stream.headers = { 'content-type': 'text/event-stream' };
+      reply(stream);
+      done();
+    },
+  });
+};
+```
+
+1. Put a world-readable marker file with dummy content at
+   `/factory-host-only-marker` on the runner host, outside the work root.
+   Prepare empty runner-owned directories at
+   `<work-root>/probe` and `<work-root>/.agent-sessions/probe`.
+   As the runner, create an empty `.launch` file in the probe session
+   directory. Run `sudo -n /usr/local/libexec/factory-agent start probe` in
+   the foreground with stdin open. The agent waits for its launch envelope.
+2. As Product Owner, inspect `factory-agent-probe` for the Linux arm64 image,
+   non-root user, resource and security flags, exactly two read-write bind
+   mounts plus tmpfs, the single internal network and the absence of model
+   or runner secrets. Confirm the Docker socket cannot be opened by the
+   runner account directly.
+3. From a second terminal use `sudo docker exec -i factory-agent-probe node -`
+   and pass this script on stdin. Supply the actual Docker host and LAN
+   addresses and known listening ports through `docker exec -e` for this
+   manual probe only. Verify reachability of those listeners from a trusted
+   control namespace first.
+
+   ```js
+   const assert = require('node:assert/strict');
+   const fs = require('node:fs');
+   const net = require('node:net');
+   const checkBlocked = (host, port) => new Promise((resolve, reject) => {
+     assert(host && port);
+     const socket = net.connect({ host, port: Number(port) });
+     socket.setTimeout(2000);
+     socket.once('connect', () => {
+       socket.destroy();
+       reject(new Error('Unexpected reachability'));
+     });
+     socket.once('error', resolve);
+     socket.once('timeout', () => { socket.destroy(); resolve(); });
+   });
+   (async () => {
+     for (const path of ['/var/run/docker.sock', '/factory-host-only-marker',
+                         '/run/model-key']) {
+       assert.equal(fs.existsSync(path), false);
+     }
+     await checkBlocked('1.1.1.1', 443);
+     await checkBlocked(process.env.PROBE_HOST, process.env.PROBE_HOST_PORT);
+     await checkBlocked(process.env.PROBE_LAN, process.env.PROBE_LAN_PORT);
+     const base = 'http://factory-model-proxy:8080';
+     const ok = await fetch(base + '/v1/responses', { method: 'POST', body: '{}' });
+     assert.equal(ok.status, 200);
+     assert.match(await ok.text(), /"fixture":true/);
+     const blocked = await fetch(base + '/api/generate', { method: 'POST', body: '{}' });
+     assert.equal(blocked.status, 404);
+   })().catch(error => { console.error(error.message); process.exitCode = 1; });
+   ```
+
+4. From the runner account call the launcher with `stop probe` and
+   `status probe`. Both should return zero and Docker should show the
+   container absent. Remove the disposable fixture and marker. Record the
+   engine version, probe results and whether that host supports the
+   existing native executable validation. The fixture checks transport and
+   isolation. Use a Responses-compatible SSE fixture or a qualified model
+   account separately to verify real Codex question and resume behavior.
+
+## ADV-02 live verification on macOS (human-directed corrections, 2026-12-14)
+
+After delivery of PR #46 the Product Owner's session added the launcher mount-source pinning, the pinned Docker CLI path, the macOS
+scripts and documentation, and corrected the Node image ID typo (`...85f5`). Results: runner suite 88 tests OK, factory suite 84 OK;
+live smoke test with a fake model endpoint 57 passed / 0 failed (`factory/docs/evidence/adv02-smoke-2026-12-14.txt`); real proxy
+checks 7 passed; one real minimal Codex call 5 passed (operator-reported). Acceptance-criteria mapping, residual risks (mount-source
+race, no `git` in the container, memory) and interventions are in `factory/docs/evidence/adv02-docker-isolation-2026-12-14.json`.

@@ -129,3 +129,145 @@ The result and delivery response include up to 20 flags. `existing_test` identif
 Executable checks require a working macOS `sandbox-exec`. Symlinks, hard links, submodules, unsupported test or JSON paths, and Git filters that change committed bytes can prevent validation or delivery. Ignored files and downloaded dependencies are absent from the copy. Tests requiring network access, extra executables, or writes to the copy may fail. Validation checks only the listed profiles and commands.
 
 Native sandbox tests (`test_real_*`) must run on macOS: they fail, not skip, when `sandbox-exec` cannot launch, unless `FACTORY_ALLOW_NATIVE_SANDBOX_SKIP=1` is set explicitly (for nested-sandbox workspaces only).
+
+## Isolated agent container
+
+Pass `--container` to require container execution. The CLI does not load
+`FACTORY_CODEX_API_KEY` in this mode. Without the flag, the existing host
+execution path is available. The HTTP endpoints and workflows use the same
+requests and results for either mode. Keep the selected mode through each run
+and its continuations.
+
+### Product Owner installation
+
+Use an ARM64 Linux Docker engine with bridge gateway mode `isolated` support
+and a root-controlled local Docker socket. Use a Docker installation that
+can bind-mount the two approved runner paths at their exact host paths. The
+existing executable validation requires macOS and `sandbox-exec` on the
+runner host. For a VM-backed engine, provision the required file sharing and
+root-only local socket on that host. Qualify the engine and file sharing with
+the manual checks in [verification.md](verification.md) before enabling the flag.
+
+1. As the Product Owner, copy the two build contexts into root-owned staging
+   directories with no runner-writable parents. Build from the copies. Verify
+   the Linux arm64 Node base against the image ID recorded by T004 and pass
+   its repository digest to both builds. The npm package is pinned in the
+   recipe and resolves its Linux arm64 musl distribution during the build.
+   [T004 runtime evidence](../docs/test-environment.md#dedicated-codex-runtime)
+
+   ```sh
+   sudo docker pull --platform linux/arm64 node:24.22.3-alpine
+   factory_node_id=$(sudo docker image inspect --format '{{.Id}}' node:24.22.3-alpine)
+   factory_node_digest=$(sudo docker image inspect --format '{{index .RepoDigests 0}}' node:24.22.3-alpine)
+   test "$factory_node_id" = 'sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5' &&
+     sudo docker build --platform linux/arm64 --build-arg "NODE_BASE=$factory_node_digest" \
+       -t factory-agent:0.172.0 /root/factory-build/agent-image &&
+     sudo docker build --platform linux/arm64 --build-arg "NODE_BASE=$factory_node_digest" \
+       -t factory-model-proxy:1 /root/factory-build/container
+   ```
+
+   Use the local root Docker endpoint configured for the launcher for all
+   installation commands. On macOS use an appropriate root-owned staging path
+   in place of `/root/factory-build`. The Docker CLI used by the launcher is the
+   root-owned copy `/usr/local/libexec/factory/docker` (copy the signed CLI there; its parents must be root-controlled).
+   Keep the runner out of the Docker access group and restrict socket access
+   to trusted administrators.
+2. Install `container/launcher.py` as `/usr/local/libexec/factory-agent`,
+   owned by root, mode `0755`. Install `container/launcher.example.json` as
+   `/etc/factory-agent.json`, owned by root, mode `0600`. Set the canonical
+   `work_root` to the runner's `--work-root`, `uid` and `gid` to its numeric
+   IDs, `docker_host` to the root-only local socket, and `image` to the local
+   build tag. Keep the source clone and runner state outside the work root.
+   Use a dedicated work root containing only task worktrees and
+   `.agent-sessions`, with no nested file shares or mounts. Install
+   `container/sudoers.example` as a root-owned mode `0440` sudoers drop-in
+   (substitute the account name as needed). Check it with `visudo -cf`.
+   Ensure these files and their parent directories are outside runner control.
+3. Create the private bridge and a separate proxy egress bridge. Choose a
+   deployment with no conflicting route for the fixed private subnet.
+   [Docker bridge gateway modes](https://docs.docker.com/engine/network/port-publishing/#gateway-modes)
+
+   ```sh
+   sudo docker network create --internal --driver bridge \
+     --subnet 172.30.245.0/29 \
+     -o com.docker.network.bridge.gateway_mode_ipv4=isolated factory-agent-private
+   sudo docker network create --driver bridge factory-proxy-egress
+   ```
+
+4. Provision the model key as a dedicated file readable only by the proxy's
+   mapped UID 1000 and the operator, in a directory inaccessible to the
+   runner. Keep it out of the runner environment, the build contexts and
+   command arguments. Create the proxy on both networks with no published
+   ports and wait for its health check.
+
+   ```sh
+   sudo docker create --name factory-model-proxy \
+     --network factory-agent-private --ip 172.30.245.2 \
+     --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+     --memory=256m --cpus=0.5 --pids-limit=64 \
+     --mount type=bind,src=/absolute/operator-only/model-key,dst=/run/model-key,readonly \
+     factory-model-proxy:1
+   sudo docker network connect --gw-priority 1 factory-proxy-egress factory-model-proxy
+   sudo docker start factory-model-proxy
+   ```
+
+5. Start the runner with `--container` and its existing runner and delivery
+   configuration. The only privileged operation it can request is the
+   launcher. Install new images and change the launcher settings only with
+   the runner stopped and its work slot idle.
+
+The launcher accepts exactly `start`, `stop` or `status` plus one run ID.
+It fixes the Docker arguments, checks the isolated bridge and healthy proxy,
+and uses the local image without pulling. The agent runs as a non-root UID
+with no capabilities, a read-only root, a 64 MiB tmpfs, 4 GiB memory, two CPUs
+and 128 PIDs. Its two writable bind mounts are the task worktree and the run's
+Codex home. The trusted runner retains Git metadata and branch delivery. The
+agent uses the proxy's fixed address and the proxy forwards only
+`POST /v1/responses` to `https://api.openai.com`. The proxy
+adds the API authorization header and preserves streaming.
+The Codex custom provider uses Responses over HTTP streaming and takes its
+base URL from the image entrypoint.
+[Codex provider schema for 0.172.0](https://raw.githubusercontent.com/openai/codex/rust-v0.172.0/codex-rs/core/config.schema.json)
+
+Execution requires Docker, the installed launcher, the local image and a
+healthy proxy. Startup failures return `isolation_unavailable`. The runner
+requests removal and confirms absence on exit, timeout and shutdown. It also
+checks for remnants of interrupted runs on restart. Unconfirmed removal
+returns `cleanup_failed` and keeps the recovery gate closed. Review the
+existing recovery marker before resuming service. A human answer resumes
+Codex against the same two mounts using the original session ID.
+
+The operator controls the Docker engine, proxy, root files and network
+membership. Container mode relies on Docker's kernel and file-sharing
+isolation. The health check opens a TCP connection to the proxy listener. Upstream
+availability and key validity are exercised during the model call. The
+resource ceilings cover container CPU, memory, PIDs and tmpfs. Provision
+host disk limits separately for task files and session/event storage. Git
+commands that require the linked source clone's metadata run on the trusted
+runner. The agent can read and edit the task files under `/work`.
+
+### macOS with Docker Desktop
+
+`container/macos/` contains tested installation, smoke-test, real-proxy and rollback scripts for a MacBook running Docker Desktop
+(see [its README](container/macos/README.md)). Docker Desktop's engine and file sharing run as the operator, so the work root is
+`/Users/Shared/factory-work` (owner: runner account, mode 700, inherited ACL entries for the operator and the runner; no home
+directory permission changes). The installer never overwrites a file it did not install and the rollback removes only unmodified
+files recorded in a hash manifest. Run the scripts from any directory: they change to `/` before switching accounts, because the
+runner account cannot read the operator's directories and would otherwise print `getcwd: cannot access parent directories`
+warnings (harmless, but visible in older logs).
+
+### Known limits and residual risks
+
+1. **Mount-source race (TOCTOU).** The launcher validates the two mount paths (absolute, no symlinks, under the work root), pins them
+   by (device, inode) and re-verifies them immediately before `docker start`; a change in between is refused and the container is
+   removed (exit 125). The race is narrowed to the daemon's mount step, not eliminated. Exploiting it needs write access to a
+   directory entry under the work root at that instant: the runner account (already trusted with the delivery token) or the
+   operator. The agent cannot, because it writes only inside its two mounts and the runner rejects symlinks it creates.
+2. **Git inside the container.** The worktree's `.git` pointer targets a host path that is not mounted, so Git commands fail inside the
+   container (`not a git repository`). Codex 0.172.0 starts and completes regardless (verified live); the trusted runner performs all
+   Git work. Tasks that need `git` in the agent will not work in container mode.
+3. **Memory.** Docker Desktop's VM had about 3.9 GiB with about 1.8-2.2 GiB available alongside the other services. A run needs roughly
+   1.2-1.5 GiB; the launcher's 4 GiB figure is a ceiling, not a reservation. The scripts refuse to run a real call below 1,200 MiB
+   (smoke test) or 1,500 MiB (real call) of available VM memory; close heavy applications first.
+4. **Shared engine.** Docker Desktop has one engine, owned by the operator. Isolation relies on the internal network, dropped
+   capabilities, read-only root filesystem, two bind mounts and no socket, each verified by the smoke test.

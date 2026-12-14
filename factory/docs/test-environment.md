@@ -90,7 +90,7 @@ Before the Product Owner stopped T004, a Squid proxy image was built from the pi
 
 ### Dedicated Codex runtime
 
-The Docker host reports Linux `aarch64` and approximately 8 GiB memory; `uname -m` reports `arm64`. The dedicated runtime uses the official Node 24 Alpine base (`node:24-alpine`, pulled content image ID `sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85d5`) and official `@openai/codex` npm package version `0.172.0`, resolved for Linux arm64 musl. Inside the runtime, Node reports `v24.22.3 arm64 linux`, and Codex reports `codex-cli 0.172.0`. Runtime image ID: `sha256:9feeae26f1e225caf65f64312b3ac3c020ff62b9380fb84d9b20e0c27e717b81`.
+The Docker host reports Linux `aarch64` and approximately 8 GiB memory; `uname -m` reports `arm64`. The dedicated runtime uses the official Node 24 Alpine base (`node:24-alpine`, pulled content image ID `sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5`) and official `@openai/codex` npm package version `0.172.0`, resolved for Linux arm64 musl. Inside the runtime, Node reports `v24.22.3 arm64 linux`, and Codex reports `codex-cli 0.172.0`. Runtime image ID: `sha256:9feeae26f1e225caf65f64312b3ac3c020ff62b9380fb84d9b20e0c27e717b81`.
 
 The dedicated task checkout is `/private/tmp/factory-t004-task-checkout`, cloned locally at revision `d0242518ffe939435c9327b75ae2b0bf23ae7c11`, with the T004 document copied into it. Its origin is the HTTPS project URL; the clone did not copy the operator's GitHub credential. The active runtime container is `factory-t004-codex-runtime`, ID `7707609b7176707afdf1e6d7190491fa863e83a48ab41d78b568f31d5a123541`.
 
@@ -143,3 +143,5 @@ The operator had authorized a temporary host-only `project` OAuth scope, but no 
 | Documentation PR | T004 did not produce a completion PR. Its stop status is recorded in this governance PR. |
 
 T004 is not complete. The former T005 task was never started and is superseded by the new plan. Historical task states are not changed by this record.
+
+> **Correction (2026-12-14):** the Node 24 Alpine image ID in the Codex runtime paragraph above was recorded with a one-character typo (`…85d5`); the correct ID is `…85f5`. Verified against the local image (arm64, linux), its repository digest, and the parent of `factory-t004-codex:0.172.0-linux-arm64`, which was built from it. The original value is kept here for traceability.
