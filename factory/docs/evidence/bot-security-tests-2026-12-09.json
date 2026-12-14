@@ -2,30 +2,138 @@
   "title": "Basic B runtime security tests (no secrets recorded)",
   "date": "2026-12-09",
   "repository": "moha4733/PropertyScout-AI-Factory",
-  "machine_account": {"login": "moha4733-factory-bot", "role": "write", "admin": false, "maintain": false, "two_factor": "enabled by owner", "visible_repositories": ["moha4733/PropertyScout-AI-Factory"], "organizations": []},
+  "machine_account": {
+    "login": "moha4733-factory-bot",
+    "role": "write",
+    "admin": false,
+    "maintain": false,
+    "two_factor": "enabled by owner",
+    "visible_repositories": [
+      "moha4733/PropertyScout-AI-Factory"
+    ],
+    "organizations": []
+  },
   "tokens": {
-    "A_runner_read": {"type": "fine-grained", "owner": "moha4733", "permissions": "Issues read, Metadata read", "write_probe": "403 Resource not accessible by personal access token", "contents_pull_requests_actions_read": 403, "expires": "2027-01-08"},
-    "B_delivery": {"type": "classic", "owner": "moha4733-factory-bot", "scope": "repo", "expires": "2027-01-08"},
-    "C_n8n_pr": {"type": "classic", "owner": "moha4733-factory-bot", "scope": "repo", "expires": "2027-01-08", "n8n_credential": "factory-pr-bot", "bound_only_to": "Collect Results / Create pull request"},
-    "owner_n8n": {"credential": "factory-basic-a-main-github", "type": "fine-grained", "issues_read": 200, "issues_write_empty_patch": 200, "pull_requests_read": 200, "pull_requests_write": 403, "contents_read": 403, "contents_write": 403, "actions_read": 403, "expires": "2027-01-25"}
+    "A_runner_read": {
+      "type": "fine-grained",
+      "owner": "moha4733",
+      "permissions": "Issues read, Metadata read",
+      "write_probe": "403 Resource not accessible by personal access token",
+      "contents_pull_requests_actions_read": 403
+    },
+    "B_delivery": {
+      "type": "classic",
+      "owner": "moha4733-factory-bot",
+      "scope": "repo"
+    },
+    "C_n8n_pr": {
+      "type": "classic",
+      "owner": "moha4733-factory-bot",
+      "scope": "repo",
+      "n8n_credential": "factory-pr-bot",
+      "bound_only_to": "Collect Results / Create pull request"
+    },
+    "owner_n8n": {
+      "credential": "factory-basic-a-main-github",
+      "type": "fine-grained",
+      "issues_read": 200,
+      "issues_write_empty_patch": 200,
+      "pull_requests_read": 200,
+      "pull_requests_write": 403,
+      "contents_read": 403,
+      "contents_write": 403,
+      "actions_read": 403
+    }
   },
   "rulesets_on_main": {
-    "Main: pull requests only": {"enforcement": "active", "bypass": [], "rules": ["deletion", "non_fast_forward", "pull_request (0 approvals)"]},
-    "Main: only the administrator updates": {"enforcement": "active", "bypass": [{"role": "repository admin", "mode": "always"}], "rules": ["update"]},
-    "effective_rules_on_main": ["update", "deletion", "non_fast_forward", "pull_request"]
+    "Main: pull requests only": {
+      "enforcement": "active",
+      "bypass": [],
+      "rules": [
+        "deletion",
+        "non_fast_forward",
+        "pull_request (0 approvals)"
+      ]
+    },
+    "Main: only the administrator updates": {
+      "enforcement": "active",
+      "bypass": [
+        {
+          "role": "repository admin",
+          "mode": "always"
+        }
+      ],
+      "rules": [
+        "update"
+      ]
+    },
+    "effective_rules_on_main": [
+      "update",
+      "deletion",
+      "non_fast_forward",
+      "pull_request"
+    ]
   },
   "bot_tests": [
-    {"test": "create branch factory/security-test", "expected": "allowed", "result": 201},
-    {"test": "open pull request #34", "expected": "allowed", "result": 201},
-    {"test": "push to main with token B", "expected": "rejected", "result": "422 Repository rule violations found: Cannot update this protected ref"},
-    {"test": "push to main with token C", "expected": "rejected", "result": "422 Repository rule violations found: Cannot update this protected ref"},
-    {"test": "merge PR #34 with token B", "expected": "rejected", "result": "405 Repository rule violations found: Cannot update this protected ref"},
-    {"test": "merge PR #34 with token C", "expected": "rejected", "result": "405 Repository rule violations found: Cannot update this protected ref"},
-    {"test": "main unchanged afterwards", "expected": "bee1c8b4b642642ac026887bfbeff502e42c88d1", "result": "unchanged"},
-    {"test": "cleanup", "result": "PR #34 closed without merge; branch factory/security-test deleted"}
+    {
+      "test": "create branch factory/security-test",
+      "expected": "allowed",
+      "result": 201
+    },
+    {
+      "test": "open pull request #34",
+      "expected": "allowed",
+      "result": 201
+    },
+    {
+      "test": "push to main with token B",
+      "expected": "rejected",
+      "result": "422 Repository rule violations found: Cannot update this protected ref"
+    },
+    {
+      "test": "push to main with token C",
+      "expected": "rejected",
+      "result": "422 Repository rule violations found: Cannot update this protected ref"
+    },
+    {
+      "test": "merge PR #34 with token B",
+      "expected": "rejected",
+      "result": "405 Repository rule violations found: Cannot update this protected ref"
+    },
+    {
+      "test": "merge PR #34 with token C",
+      "expected": "rejected",
+      "result": "405 Repository rule violations found: Cannot update this protected ref"
+    },
+    {
+      "test": "main unchanged afterwards",
+      "expected": "bee1c8b4b642642ac026887bfbeff502e42c88d1",
+      "result": "unchanged"
+    },
+    {
+      "test": "cleanup",
+      "result": "PR #34 closed without merge; branch factory/security-test deleted"
+    }
   ],
-  "runner": {"bind": "127.0.0.1:8081", "from_n8n_container_with_token": "404 for unknown task (authenticated)", "without_token": 401, "from_lan_address": "connection refused"},
-  "n8n": {"workflows": 21, "active": 7, "collect_results_active": false, "automatic_start_enabled": "false", "backup": "~/n8n-backups/pre-issue32-20261209-101428/"},
-  "incidents": ["During verification the owner n8n credential token was printed into the assistant session by a faulty command. Recommended and scripted rotation (rotate-owner-credential.sh)."],
-  "not_yet_verified": ["Runner as a separate OS user", "n8n port still published on 0.0.0.0:5678", "First complete automatic execution with a live model"]
+  "runner": {
+    "bind": "127.0.0.1:8081",
+    "from_n8n_container_with_token": "404 for unknown task (authenticated)",
+    "without_token": 401,
+    "from_lan_address": "connection refused"
+  },
+  "n8n": {
+    "workflows": 21,
+    "active": 7,
+    "collect_results_active": false,
+    "automatic_start_enabled": "false",
+    "backup": "~/n8n-backups/pre-issue32-20261209-101428/"
+  },
+  "incidents": [
+    "During verification the owner n8n credential token was printed into the assistant session by a faulty command. Recommended and scripted rotation (rotate-owner-credential.sh)."
+  ],
+  "not_yet_verified": [
+    "Runner as a separate OS user",
+    "n8n port still published on 0.0.0.0:5678",
+    "First complete automatic execution with a live model"
+  ]
 }

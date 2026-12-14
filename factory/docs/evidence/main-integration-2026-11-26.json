@@ -24,12 +24,12 @@
   "import_matches_reviewed_source_except_repository_inputs": true,
   "preexisting_workflows_unchanged": 17,
   "container_before": [
-    "/n8n 0deca3eda454cece0201e1066538c6c840c9141f4c9afeb02323fd6091d7bef1 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-21T13:21:07.928221292Z",
-    "/factory-t004-n8n 2927f25369f08d772788b1ae3fe34a404f6209fb43ecc81f5db3976283f7a963 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-26T14:02:07.900017637Z"
+    "/n8n running",
+    "/factory-t004-n8n running"
   ],
   "container_after": [
-    "/n8n 0deca3eda454cece0201e1066538c6c840c9141f4c9afeb02323fd6091d7bef1 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-21T13:21:07.928221292Z",
-    "/factory-t004-n8n 2927f25369f08d772788b1ae3fe34a404f6209fb43ecc81f5db3976283f7a963 sha256:9a8d8dcea75667496695d7810d7e1fe018a65efb36cc499d347f3931b3957b5d running 2026-11-26T14:02:07.900017637Z"
+    "/n8n running",
+    "/factory-t004-n8n running"
   ],
   "application_tracked_diff": false,
   "test_environment_credential_and_workflows_retargeted": false,
@@ -47,7 +47,7 @@
     },
     "other_permissions": "none",
     "administrative_cli_credential_copied": false,
-    "id": "ZuZqvf4fs80k8H9L",
+    "id": "[redacted]",
     "bound_to_all_three_main_workflows": true,
     "domain_settings": {
       "allowedHttpRequestDomains": "domains",
