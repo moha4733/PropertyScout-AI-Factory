@@ -29,6 +29,7 @@ LAUNCHD_HELPERS = frozenset({
     '/usr/sbin/cfprefsd',
 })
 DIAGNOSTIC_LIMIT = 5
+DIAGNOSTIC_LINE_LIMIT = 200
 
 
 class CleanupUnverified(RuntimeError):
@@ -158,7 +159,7 @@ class Supervisor:
             except Exception:
                 path = None
             path = ''.join(c if c.isprintable() else '?' for c in str(path or 'unknown'))[:160]
-            lines.append(f'pid {int(entry.pid)} parent {int(entry.parent)} executable {path}')
+            lines.append(f'pid {int(entry.pid)} parent {int(entry.parent)} executable {path}'[:DIAGNOSTIC_LINE_LIMIT])
         if len(self.unattributed) > DIAGNOSTIC_LIMIT:
             lines.append(f'and {len(self.unattributed) - DIAGNOSTIC_LIMIT} more')
         return lines

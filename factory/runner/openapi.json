@@ -982,7 +982,7 @@
                 "maxItems": 6,
                 "items": {
                   "type": "string",
-                  "maxLength": 170
+                  "maxLength": 200
                 },
                 "description": "Optional, only for cleanup_failed: pid, parent pid and executable path of up to 5 unattributed processes. Never arguments, environment or credentials."
               }

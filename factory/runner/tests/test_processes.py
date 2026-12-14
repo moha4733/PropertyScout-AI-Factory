@@ -140,7 +140,11 @@ class DiagnosticsTests(unittest.TestCase):
         lines = self.failed(FakeCensus(entries, paths))
         self.assertEqual(len(lines), 6)
         self.assertEqual(lines[-1], 'and 3 more')
-        self.assertTrue(all(len(line) <= 200 for line in lines))
+        self.assertTrue(all(len(line) <= processes.DIAGNOSTIC_LINE_LIMIT == 200 for line in lines))
+        import json, pathlib
+        spec = json.loads((pathlib.Path(__file__).parents[1] / 'openapi.json').read_text())
+        self.assertEqual(spec['components']['schemas']['Error']['properties']['error']['properties']['details']['items']['maxLength'],
+                         processes.DIAGNOSTIC_LINE_LIMIT)
         self.assertTrue(all(line.isprintable() for line in lines))
 
     def test_unreadable_path_is_reported_as_unknown(self):
