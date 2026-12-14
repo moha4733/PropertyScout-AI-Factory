@@ -132,6 +132,24 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.call('POST', '/tasks/run-1/delivery'), (200, first))  # no new commit or push
         self.assertEqual(self.remote_refs(), refs)
 
+    def test_delivery_and_its_retries_survive_runner_restarts_with_the_validation_binding(self):
+        self.run_task()
+        self.stop()
+        self.start()  # restart between validation and the first delivery
+        status, first = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, first['validation']['status'], first['flags']), (200, 'not_applicable', []), first)
+        refs = self.remote_refs()
+        self.stop()
+        self.start()  # restart after delivery: the retry is idempotent and pushes nothing new
+        self.assertEqual(self.call('POST', '/tasks/run-1/delivery'), (200, first))
+        self.assertEqual(self.remote_refs(), refs)
+        self.stop()
+        self.start()
+        (self.config.work_root / 'run-1' / 'late-change.txt').write_text('after validation\n')
+        status, body = self.call('POST', '/tasks/run-1/delivery')
+        self.assertEqual((status, body['error']['code']), (409, 'validation_required'))
+        self.assertEqual(self.remote_refs(), refs)
+
     def test_concurrent_and_repeated_delivery_creates_one_commit(self):
         self.run_task()
         results = []
@@ -182,10 +200,10 @@ class DeliveryTests(unittest.TestCase):
         self.restore_remote()
         (work / 'late-change.txt').write_text('written after the commit was recorded\n')   # untracked change
         status, body = self.call('POST', '/tasks/run-1/delivery')
-        self.assertEqual((status, body['error']['code']), (409, 'delivery_conflict'))
+        self.assertEqual((status, body['error']['code']), (409, 'validation_required'))
         (work / 'runner-fixture.txt').write_text('modified tracked file\n')
         (work / 'late-change.txt').unlink()
-        self.assertEqual(self.call('POST', '/tasks/run-1/delivery')[1]['error']['code'], 'delivery_conflict')
+        self.assertEqual(self.call('POST', '/tasks/run-1/delivery')[1]['error']['code'], 'validation_required')
         self.git('checkout', '--', 'runner-fixture.txt', cwd=work)
         self.git('-c', 'user.name=x', '-c', 'user.email=x@example.invalid', 'commit', '--allow-empty', '-m', 'extra', cwd=work)
         self.assertEqual(self.call('POST', '/tasks/run-1/delivery')[1]['error']['code'], 'delivery_conflict')  # HEAD moved
@@ -218,11 +236,14 @@ class DeliveryTests(unittest.TestCase):
 
     def test_only_succeeded_runs_with_changes_are_deliverable(self):
         self.assertEqual(self.call('POST', '/tasks/unknown/delivery')[0], 404)
-        for mode, expected in [('fail', 'not_deliverable'), ('nochange', 'no_changes'), ('question', 'not_deliverable')]:
+        for mode in ('fail', 'nochange', 'question'):
             run = 'run-' + mode
             self.run_task(run, mode)
             status, body = self.call('POST', f'/tasks/{run}/delivery')
-            self.assertEqual((status, body['error']['code']), (409, expected), mode)
+            self.assertEqual((status, body['error']['code']), (409, 'validation_required'), mode)
+            if mode == 'nochange':
+                _, result = self.call('GET', f'/tasks/{run}/result')
+                self.assertEqual((result['status'], result['error']['code']), ('failed', 'no_changes'))
         self.assertEqual(set(self.remote_refs()), {'refs/heads/main'})
 
     def test_branch_violation_is_refused_and_main_is_never_pushed(self):
