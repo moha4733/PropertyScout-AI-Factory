@@ -183,6 +183,17 @@ console.log(JSON.stringify(output[0].json));
         self.assertEqual(error['code'], 'validation_timeout', result)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'sandbox-exec exists only on macOS')
+    def test_real_sandbox_allows_interpreter_libraries(self):
+        self.require_sandbox()
+        base = self.git('write-tree')
+        self.write('factory/test_libraries.py', "import sqlite3, ssl, unittest\n\n"
+                   "class LibrariesTest(unittest.TestCase):\n"
+                   "    def test_imports(self):\n"
+                   "        self.assertTrue(sqlite3.connect(':memory:'))\n")
+        result, _, _, error = self.validate(base)
+        self.assertIsNone(error, result)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'sandbox-exec exists only on macOS')
     def test_real_sandbox_filesystem_restrictions(self):
         self.require_sandbox()
         secret = self.root / 'host-data'

@@ -195,7 +195,10 @@ def sandbox(runtime, plan, protected):
             raise OSError('Validation executable unavailable')
         executables[argv[0]] = str(Path(executable).resolve())
     # Allow only the snapshot, its runtime directories and system runtime files.
-    roots = ['/System/Library', '/usr/lib', '/usr/share', '/Library/Developer/CommandLineTools']
+    # Homebrew libraries are read-only dependencies of the interpreter (for example libsqlite3 for the sqlite3
+    # module); they hold no user data and are not executable here.
+    roots = ['/System/Library', '/usr/lib', '/usr/share', '/Library/Developer/CommandLineTools',
+             '/opt/homebrew/Cellar', '/opt/homebrew/opt']
     # The interpreter's own installation (framework dylib, launcher app, standard library) may be read
     # and executed; nothing else outside the roots above is readable.
     prefixes = [str(Path(sys.base_prefix).resolve())] if 'python3' in executables else []
