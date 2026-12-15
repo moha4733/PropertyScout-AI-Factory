@@ -26,7 +26,7 @@
   and Issue #50 received the `Automatic delivery completed` comment (marker `basic-a:collect-delivered`, 09:41 UTC).
   No HTTP 403 from the PR bot.
 - No duplicate: one PR (#51) and one branch for Issue #50, one run-intent and one start comment; no second runner execution.
-- Issue #50 stays `factory:your-qa`; PR #51 is open and unmerged. No labels were changed manually.
+- Issue #50 stayed `factory:your-qa` until the Product Owner merged PR #51 (15 Dec 09:50 UTC); Track Pull Requests then moved it to `factory:done` at 09:51:23 UTC. No labels were changed manually.
 - Collect Results `saveDataErrorExecution` (temporarily `all` for debugging) restored to the original `none`;
   other settings unchanged. After the restore PR #51 still has `factory:flagged` and no new failures appeared.
 
