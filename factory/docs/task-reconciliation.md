@@ -6,18 +6,24 @@ Legend: **VERIFIED** = checked by a named method and the result is on record; **
 
 ## 1. Overview
 
-| # | Issue | Linked PR | Merge | Issue state / label | Bot-created PR |
+| # | Issue | Linked PR | Merge | Issue state / label | Delivery class (see below) |
 |---|---|---|---|---|---|
-| 1 | #35 Danish price formatter helper | #37 | merged 9 Dec 16:57 | closed, `factory:done` | yes |
-| 2 | #38 ADV-01a independent validation gate | #39 | merged 14 Dec 11:39 | closed, `factory:done` | yes, plus a human commit |
-| 3 | #45 ADV-02 isolated Docker container | #46 | merged 14 Dec 20:21 | closed, `factory:done` | yes, plus 3 human commits |
-| 4 | #47 Danish phone number formatter | #48 | merged 14 Dec 22:28 | closed, `factory:done` | yes |
-| 5 | #50 Price range formatter (Flagged demo) | #51 | merged 15 Dec 09:50 | closed, `factory:done` | yes |
-| 6 | #57 ADV-03 Run metrics in the runner | #59 | merged 15 Dec 18:11 | closed, `factory:done` (18:16:23) | yes |
-| 7 | #60 ADV-04 Advisory AI review | #61 | merged 15 Dec 19:18 | closed, `factory:done` (19:21:29) | yes, plus human/assistant commits |
-| 8 | #62 Optional phone check in interest form | #63 | merged 15 Dec 22:22:16 | closed, `factory:done` at 22:26:24 UTC; Project #6 card Done at about 22:28 UTC (see 4) | yes |
+| 1 | #35 Danish price formatter helper | #37 | merged 9 Dec 16:57 | closed, `factory:done` | B |
+| 2 | #38 ADV-01a independent validation gate | #39 | merged 14 Dec 11:39 | closed, `factory:done` | C (1 follow-up commit) |
+| 3 | #45 ADV-02 isolated Docker container | #46 | merged 14 Dec 20:21 | closed, `factory:done` | C (3 human commits) |
+| 4 | #47 Danish phone number formatter | #48 | merged 14 Dec 22:28 | closed, `factory:done` | A |
+| 5 | #50 Price range formatter (Flagged demo) | #51 | merged 15 Dec 09:50 | closed, `factory:done` | B (credential fix first) |
+| 6 | #57 ADV-03 Run metrics in the runner | #59 | merged 15 Dec 18:11 | closed, `factory:done` (18:16:23) | A |
+| 7 | #60 ADV-04 Advisory AI review | #61 | merged 15 Dec 19:18 | closed, `factory:done` (19:21:29) | C (1 human commit) |
+| 8 | #62 Optional phone check in interest form | #63 | merged 15 Dec 22:22:16 | closed, `factory:done` at 22:26:24 UTC; Project #6 card Done at about 22:28 UTC (see 4) | A |
 
-All eight PRs were opened by `moha4733-factory-bot` and merged by the human Product Owner. The first five are the "five real tasks" already reconciled in `five-real-tasks-reconciliation-2026-12-15.md` (BA-05); #57, #60 and #62 came afterwards.
+All eight PRs were opened by the factory bot and merged by the human Product Owner. Classification is by commits on the delivered PR (read from GitHub) and by what the run needed:
+
+- **A. Automatic:** only the runner's commit, and the run needed no human recovery: #47, #57, #62.
+- **B. Automatic PR, human-assisted run:** only the runner's commit, but a human had to intervene in the run or the platform: #35 (relabelling, second specification and approval, operator runner-lock recovery) and #50 (a credential binding was fixed by a human in PR #52 before delivery recovered by itself).
+- **C. Human-completed:** a human added commits to the delivered PR before merge: #38 (1), #45 (3), #60 (1).
+
+ The first five are the "five real tasks" already reconciled in `five-real-tasks-reconciliation-2026-12-15.md` (BA-05); #57, #60 and #62 came afterwards.
 
 ## 2. Per-task reconciliation
 
@@ -49,7 +55,7 @@ All eight PRs were opened by `moha4733-factory-bot` and merged by the human Prod
 ### #57 ADV-03 Run metrics in the runner (PR #59)
 - **Acceptance criteria:** VERIFIED by the merged unit tests (`factory/runner/tests/test_metrics.py`) and the runner documentation (`factory/runner/README.md`, `verification.md`). The PR changed 6 files (+522/−7).
 - **Evidence:** the PR itself and runner docs; no dedicated evidence file exists for this task. The five controlled metrics tests are recorded in `factory/runner/verification.md`.
-- **NOT VERIFIED:** live metrics from real runs. They are available only through the authenticated `GET /metrics` and the runner's state directory, which need the runner token and operator access; neither was used. No live metric values are claimed here.
+- **NOT VERIFIED:** live metrics from real runs. The runner exposes them through the authenticated `GET /metrics` (`runs_per_status`, `median_duration_seconds`, `max_duration_seconds`, the 20 most recent runs) and keeps them in `metrics.sqlite` in its state directory. Both need the runner token and operator access; neither was used. No live metric values are claimed here.
 - **Limitations:** metrics writes are best effort; tokens and cost are not recorded by the runner (stated in the BA-05 summary). The Issue went through four specification drafts before approval.
 
 ### #60 ADV-04 Advisory AI review of pull requests (PR #61)
@@ -78,7 +84,7 @@ Eight acceptance criteria, as approved in the specification comment:
 ## 3. Cross-task limitations (from the evidence, not new findings)
 - Tokens and cost per run are not recorded by the runner.
 - Lifecycle label events show the owner account as actor because n8n uses the owner credential; they do not show who decided.
-- Tasks #38, #45 and #60 contain human commits added before merge; #35 needed several recoveries. A rubric that requires unmodified automatic PRs clearly counts #35, #47, #50 (and #57, #62 by commit authorship); the Product Owner decides how to present the others.
+- Tasks #38, #45 and #60 contain human commits added before merge; #35 and #50 needed human help around the run. A rubric that requires unmodified automatic PRs with no recovery counts only class A (#47, #57, #62); the Product Owner decides how to present B and C.
 - Not counted as factory tasks: #24, #28, #30, #32 (manual build-out), #41 (ended `factory:stuck`, manual recovery PR #44), #8 and #12 (administration).
 
 ## 4. Issue #62 and Project #6 after the merge (VERIFIED)
@@ -97,7 +103,7 @@ Read-only checks on 15 Dec 2026:
 - Real-phone check by the Product Owner (visual placement of the error text, keyboard, submit flow): PENDING, as the specification itself requires.
 
 **Limitations (known and documented)**
-- Pagination: workflows read one page of up to 100 items; a PR with more than 100 comments fails the review execution without posting; the tracker also refuses issues whose comments exceed one page. Behaviour beyond one page is not verified.
+- Pagination: Refine Task, Start Task and Collect Results treat 100 or more comments, or a next-page link, as an incomplete history and refuse or skip the Issue; Track Pull Requests refuses to update when comments or the PR timeline continue on a further page; Sync Project Status refuses more than 100 Issues or items. Review Pull Request is the only workflow using n8n's pagination option. It was checked against a mock and not verified to advance beyond page one, so a PR with more than 100 comments fails that execution without posting. None of this was exercised with real data beyond one page.
 - Review model quality: `llama3.2:3b` repeated findings and missed what the diff contains (7 of 10 items false positives on PR #63). Advisory only; a human decides.
 - Resources: the 8 GB Mac has no swap; Ollama's ~4.3 GB model plus Docker caused memory pressure (free memory dipped to 11% while the model was loaded). The Docker VM for agent runs is about 3.9 GiB.
 - Execution data is not saved for the review workflows (success and error `none`; manual executions not saved), so run status cannot be read back and manual benchmark output must be copied by hand.
@@ -106,7 +112,7 @@ Read-only checks on 15 Dec 2026:
 
 **OpenAI review benchmark (unsuccessful) and Ollama decision**
 - An isolated benchmark of `gpt-6.1-terra` for the review step was prepared and imported into n8n as inactive, manual-only workflows. Their source, offline tests and fixture are deliberately not committed to this repository. Model ID and standard pricing were confirmed from OpenAI's own pages.
-- The paid request was approved twice and **failed twice with HTTP 401** ("Missing bearer or basic authentication in header"). It produced **no findings, no token counts and no cost**. The suspected cause (credential header fields) was not verified because the credential was not read. Details: `openai-only-benchmark-attempt-pr-63-2026-12-15.md`.
+- Three start attempts were made. One aborted before any workflow step because of a port clash in the CLI process (nothing was sent). **Two requests reached the OpenAI API and both failed with HTTP 401** ("Missing bearer or basic authentication in header"). No findings, token counts or cost were recorded. **Billing was not verified:** a 401 should not be charged, but the OpenAI usage page was not checked. The suspected cause (credential header fields) was not verified because the credential was not read. Details: [openai-only-benchmark-attempt-pr-63-2026-12-15.md](evidence/openai-only-benchmark-attempt-pr-63-2026-12-15.md).
 - Result: **no OpenAI comparison exists.** The local Ollama model stays the reviewer. For context, the coding agent itself (Codex in the isolated container) reaches OpenAI only through the reverse proxy described in ADV-02; that is separate from the review benchmark.
 
 ## 6. Source discrepancies noted while writing

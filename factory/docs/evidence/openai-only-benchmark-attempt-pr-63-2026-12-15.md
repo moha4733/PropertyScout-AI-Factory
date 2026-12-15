@@ -1,10 +1,20 @@
-# Evidence: OpenAI-only benchmark attempt for PR #63 (no usable result)
+# Evidence: OpenAI-only benchmark attempts for PR #63 (no usable result)
 
-Run 2026-12-15 at 22:10 local time (21:10 UTC). Sanitized: no key, credential value, header value or request header is included.
+Runs on 2026-12-15 between 22:09 and 22:14 UTC. Sanitized: no key, credential value, header value or request header is included.
 
-## Outcome
+## Summary of all attempts
 
-The one approved request reached the OpenAI API and was rejected with HTTP 401 ("Missing bearer or basic authentication in header", type `invalid_request_error`). **No model output, no token usage and no comparison against Ollama were obtained.** The 401 carries no usage, so no cost is expected, but the OpenAI usage page should confirm that. The approval was used up. No second request was made.
+| Start | Time (UTC) | Request sent to OpenAI | Result |
+|---|---|---|---|
+| 1 | 22:09 | No. The CLI process could not start its task broker (port clash); aborted in about 2 seconds | none |
+| 2 | 22:10 | Yes, one | HTTP 401 |
+| 3 | 22:14 | Yes, one (after the credential was edited) | HTTP 401 |
+
+So **two requests reached OpenAI and both returned HTTP 401**; no model output, tokens, findings or comparison exist. **Cost was not verified:** a 401 should not be billed, and the workflow records no cost, but the OpenAI usage page was not checked.
+
+## Outcome of the first request
+
+The first approved request reached the OpenAI API and was rejected with HTTP 401 ("Missing bearer or basic authentication in header", type `invalid_request_error`). **No model output, no token usage and no comparison against Ollama were obtained.** The 401 carries no usage, so no cost is expected, but the OpenAI usage page should confirm that. The approval was used up. No second request was made.
 
 ## Run record
 
@@ -28,7 +38,7 @@ OpenAI received no usable `Authorization: Bearer ...` header. The n8n Header Aut
 
 10 findings, 5 distinct; by human verdict 7 false positives, 2 minor true points, 1 misattributed; latency 30.15 s including model load; 1,134 input and 326 output tokens; cost 0. Source: `advisory-review-pr-63-2026-12-15.md` and the Ollama server log.
 
-## Second attempt (22:14 local, after the credential was edited)
+## Second request (22:14 UTC, after the credential was edited)
 
 A new single request was approved after the space after `Bearer` was fixed. The credential's last-saved time (22:13:44) was before the run (22:14:14), so the edit was in place. The run returned the same HTTP 401, "Missing bearer or basic authentication in header", outcome `http_401`, latency 263 ms, no tokens, no cost, no findings. Same settings as above, same one request node, no retry, nothing posted. Approval was reset to `NOT_APPROVED` (verified), both benchmark workflows are inactive, production workflows unchanged.
 
