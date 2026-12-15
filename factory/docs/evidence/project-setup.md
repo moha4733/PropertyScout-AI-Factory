@@ -1,7 +1,7 @@
 # PropertyScout Basic A — GitHub Project Setup
 
 ## Project
-- Name: PropertyScout — Basic A
+- Name: PropertyScout — AI Factory (renamed; it was "PropertyScout — Basic A" when this setup was recorded. The title was confirmed live on 15 Dec 2026.)
 - Owner: moha4733
 - Project number: 6
 - Project node ID: PVT_kwHOC_9tUs4BsnGa
