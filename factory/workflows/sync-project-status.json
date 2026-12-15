@@ -1,0 +1,375 @@
+{
+  "name": "Sync Project Status",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "sp-schedule",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o",
+              "name": "owner",
+              "value": "REPLACE_WITH_OWNER",
+              "type": "string"
+            },
+            {
+              "id": "r",
+              "name": "repo",
+              "value": "REPLACE_WITH_REPOSITORY",
+              "type": "string"
+            },
+            {
+              "id": "n",
+              "name": "project_number",
+              "value": "6",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      },
+      "id": "sp-inputs",
+      "name": "Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "https://api.github.com/graphql",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {query: \"query($o:String!,$r:String!){repository(owner:$o,name:$r){issues(first:100,states:[OPEN,CLOSED]){pageInfo{hasNextPage} nodes{id number labels(first:50){pageInfo{hasNextPage} nodes{name} } } } } }\", variables: {o: $json.owner, r: $json.repo} } }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "sp-issues",
+      "name": "Read Issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "https://api.github.com/graphql",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {query: \"query($o:String!,$n:Int!){user(login:$o){projectV2(number:$n){id fields(first:50){nodes{... on ProjectV2SingleSelectField{id name options{id name} } } } items(first:100){pageInfo{hasNextPage} nodes{id content{... on Issue{id number} } s:fieldValueByName(name:\\\"Status\\\"){... on ProjectV2ItemFieldSingleSelectValue{name} } } } } } }\", variables: {o: $('Inputs').first().json.owner, n: Number($('Inputs').first().json.project_number)} } }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "sp-project",
+      "name": "Read Project",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        860,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Label -> Status plan. Lifecycle labels are the single source of truth; Status is only mirrored.\nconst cfg = $('Inputs').first().json;\nconst fail = (m) => { throw new Error('Sync Project Status: ' + m); };\nconst MAP = {'factory:ideas':'Ideas','factory:refining':'Refining','factory:ready-for-approval':'Ready for approval','factory:approved':'Approved',\n  'factory:building':'Building','factory:waiting-for-you':'Waiting for you','factory:stuck':'Stuck','factory:your-qa':'Your QA','factory:done':'Done'};\nconst body = (name) => { const r = $(name).first().json; if (!r || r.errors || !r.data) fail(name + ' returned an error'); return r.data; };\nconst repo = (body('Read Issues').repository || fail('repository not readable')).issues;\nconst project = ((body('Read Project').user || {}).projectV2) || fail('Project ' + cfg.project_number + ' not readable');\nif (repo.pageInfo.hasNextPage || project.items.pageInfo.hasNextPage) fail('more than 100 Issues or items; refusing to act on a partial view');\nconst statusField = project.fields.nodes.find(f => f && f.name === 'Status') || fail('Status field not found');\nconst option = {}; for (const o of statusField.options) option[o.name] = o.id;\nfor (const name of Object.values(MAP)) if (!option[name]) fail('Status option missing: ' + name);\nconst byIssueId = new Map();\nfor (const item of project.items.nodes) { if (!item || !item.content || !item.content.id) continue; const l = byIssueId.get(item.content.id) || []; l.push(item); byIssueId.set(item.content.id, l); }\nconst actions = [], skipped = [];\nfor (const issue of [...repo.nodes].sort((a, b) => a.number - b.number)) {\n  if (issue.labels.pageInfo.hasNextPage) { skipped.push({number: issue.number, reason: 'too_many_labels'}); continue; }\n  const life = issue.labels.nodes.map(l => l.name).filter(n => MAP[n]);\n  if (life.length !== 1) { skipped.push({number: issue.number, reason: life.length ? 'multiple_lifecycle_labels' : 'no_lifecycle_label'}); continue; }\n  const desired = MAP[life[0]], cards = byIssueId.get(issue.id) || [];\n  if (cards.length > 1) { skipped.push({number: issue.number, reason: 'duplicate_cards'}); continue; }\n  const current = cards.length && cards[0].s ? cards[0].s.name : null;\n  if (cards.length && current === desired) continue;\n  actions.push({number: issue.number, issueId: issue.id, itemId: cards.length ? cards[0].id : '', projectId: project.id, fieldId: statusField.id, optionId: option[desired],\n    desired, current, reason: cards.length ? 'status_differs' : 'card_missing'});\n}\nif (skipped.length) console.log('Sync Project Status skipped: ' + JSON.stringify(skipped));\nreturn actions.map(a => ({json: a}));"
+      },
+      "id": "sp-plan",
+      "name": "Plan sync",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1080,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "card-missing",
+              "leftValue": "={{$json.itemId}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "sp-if",
+      "name": "Card missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1300,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "https://api.github.com/graphql",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {query: \"mutation($p:ID!,$c:ID!){addProjectV2ItemById(input:{projectId:$p,contentId:$c}){item{id} } }\", variables: {p: $json.projectId, c: $json.issueId} } }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "sp-add",
+      "name": "Ensure card",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "method": "POST",
+        "url": "https://api.github.com/graphql",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {query: \"mutation($p:ID!,$i:ID!,$f:ID!,$o:String!){updateProjectV2ItemFieldValue(input:{projectId:$p,itemId:$i,fieldId:$f,value:{singleSelectOptionId:$o} }){projectV2Item{id} } }\", variables: {p: $('Plan sync').item.json.projectId, i: ($json.itemId || $json.data.addProjectV2ItemById.item.id), f: $('Plan sync').item.json.fieldId, o: $('Plan sync').item.json.optionId} } }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "sp-set",
+      "name": "Set Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1740,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plan = $('Plan sync').all().map(x => x.json), done = $input.all();\nif (done.length !== plan.length) throw new Error('Sync Project Status: ' + done.length + ' of ' + plan.length + ' updates returned');\nfor (const d of done) { const r = d.json;\n  if (!r || r.errors || !r.data || !r.data.updateProjectV2ItemFieldValue || !r.data.updateProjectV2ItemFieldValue.projectV2Item) throw new Error('Sync Project Status: a Status update failed'); }\nreturn plan.map(a => ({json: {number: a.number, status: a.desired, was: a.current, reason: a.reason}}));"
+      },
+      "id": "sp-assert",
+      "name": "Assert applied",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        360
+      ]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": {
+      "main": [
+        [
+          {
+            "node": "Inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inputs": {
+      "main": [
+        [
+          {
+            "node": "Read Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Issues": {
+      "main": [
+        [
+          {
+            "node": "Read Project",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Project": {
+      "main": [
+        [
+          {
+            "node": "Plan sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan sync": {
+      "main": [
+        [
+          {
+            "node": "Card missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status": {
+      "main": [
+        [
+          {
+            "node": "Assert applied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Card missing?": {
+      "main": [
+        [
+          {
+            "node": "Ensure card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure card": {
+      "main": [
+        [
+          {
+            "node": "Set Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

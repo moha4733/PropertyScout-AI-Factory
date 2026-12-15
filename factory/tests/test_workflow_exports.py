@@ -11,6 +11,7 @@ EXPECTED = {
     "start-task.json": "Start Task",
     "track-pull-requests.json": "Track Pull Requests",
     "collect-results.json": "Collect Results",
+    "sync-project-status.json": "Sync Project Status",
 }
 ALLOWED_TYPES = {
     "n8n-nodes-base.scheduleTrigger",
@@ -22,7 +23,7 @@ ALLOWED_TYPES = {
 
 
 class WorkflowExportTests(unittest.TestCase):
-    def test_exactly_the_four_named_exports(self):
+    def test_exactly_the_named_exports(self):
         self.assertEqual(set(EXPECTED), {p.name for p in WORKFLOWS.glob("*.json")})
         for filename, expected_name in EXPECTED.items():
             with self.subTest(workflow=filename):
