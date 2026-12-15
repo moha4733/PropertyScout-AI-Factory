@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { submitInterest } from '../services/interests';
+import { validateOptionalPhone } from '../utils/phoneField';
 
 const colors = { paper: '#F7F5F0', navy: '#102D42', teal: '#527F7B', muted: '#586970', line: '#E4E0D7', white: '#FFFFFF' };
 
@@ -16,9 +17,15 @@ export default function ContactScreen({ route }) {
 
   async function onSubmit() {
     setMessage('');
+    const phoneResult = validateOptionalPhone(phone);
+    if (!phoneResult.ok) {
+      setMessage(phoneResult.error);
+      return;
+    }
+
     setBusy(true);
     try {
-      await submitInterest({ ejendom_id, navn: name, email, telefon: phone });
+      await submitInterest({ ejendom_id, navn: name, email, telefon: phoneResult.value });
       setSuccess(true);
     } catch (error) {
       setMessage(error?.message || 'Vi kunne ikke sende din interesse. Prøv igen om lidt.');
