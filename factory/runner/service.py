@@ -21,6 +21,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import validation
+from .metrics import Metrics
 from .container.execution import ContainerCleanupFailed, ContainerExecution, IsolationUnavailable, result_from_events
 from .approval import CREDENTIAL, SPECIFICATION_CREDENTIAL, ApprovalError, ApprovalUnavailable, GitHubApproval, find_answer
 from .processes import CleanupUnverified, Supervisor, MARKER
@@ -28,7 +29,7 @@ from .processes import CleanupUnverified, Supervisor, MARKER
 ACTIVE = {'queued', 'running'}
 WAITING = 'waiting_for_human'
 # Internal bookkeeping that is never returned over HTTP.
-HIDDEN = {'session_id', 'spec_digest', 'questions', 'claim', 'validation_fingerprint', 'container_mode', 'git_pointer'}
+HIDDEN = {'session_id', 'spec_digest', 'questions', 'claim', 'validation_fingerprint', 'container_mode', 'git_pointer', '_metrics'}
 MAX_QUESTIONS = 10
 SESSION_ID = re.compile(r'[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 CONTROLS = ('Do not read credentials, change the base branch, approve/merge PRs, push, or run background services. '
@@ -138,6 +139,7 @@ class Runner:
         except OSError:
             os.close(self._lease)
             raise ValueError('Another runner owns this repository') from None
+        self.metrics = Metrics(c.state_dir)
         self.db = None
         try:
             self.recovery_required = bool(os.read(self._lease, 4096))
@@ -170,7 +172,11 @@ class Runner:
                         job.update(status='interrupted', finished_at=now(),
                                    error={'code': 'interrupted', 'message': 'Previous execution interrupted; operator recovery required'})
                         self._save(job, fingerprint)
+                    else:
+                        self._record_metrics(job)
                     self._forget_session(run, job.get('container_mode', False))
+                else:
+                    self._record_metrics(job)
             self.approvals = GitHubApproval(c.repository, c.owner_id, c.github_token,
                                             c.github_api_url, c.excluded_issues)
         except BaseException:
@@ -196,6 +202,15 @@ class Runner:
         self.db.execute('INSERT OR REPLACE INTO runs VALUES (?,?,?)',
                         (job['run_id'], fingerprint, json.dumps(job)))
         self.db.commit()
+
+        self._record_metrics(job)
+
+    def _record_metrics(self, job):
+        if '_metrics' in job:
+            try:
+                self.metrics.record(job)
+            except (OSError, sqlite3.Error):
+                pass  # Metrics must never override a durable runner result.
 
     def _get(self, run_id):
         row = self.db.execute('SELECT fingerprint,data FROM runs WHERE id=?', (run_id,)).fetchone()
@@ -294,7 +309,7 @@ class Runner:
                 if self._stop.is_set():
                     raise RequestError(503, 'runner_stopping', 'Runner is stopping')
                 job = {**request, 'branch': 'factory/' + request['run_id'], 'status': 'queued',
-                       'created_at': now(), 'started_at': None, 'finished_at': None,
+                       'created_at': now(), 'started_at': None, 'finished_at': None, '_metrics': {},
                        'exit_code': None, 'summary': None, 'question': None, 'question_id': None,
                        'error': None, 'questions': [], 'session_id': None, 'spec_digest': task.digest}
                 reserved = True
@@ -447,10 +462,17 @@ class Runner:
         container = None
         container_stderr = None
         base = job.get('base_commit') if answered else None
-        deadline = time.monotonic() + self.config.timeout_seconds
+        execution_start = time.monotonic()
+        validation_start = None
+        timing = job.get('_metrics')
+        previous_execution = timing.get('execution_seconds') if timing is not None else None
+        deadline = execution_start + self.config.timeout_seconds
         outcome, error = 'failed', None
         try:
             job.update(status='running', started_at=now(), container_mode=self.config.container_mode)
+            if timing is not None:
+                timing.setdefault('started_at', job['started_at'])
+                timing['execution_seconds'] = None
             with self._mutex:
                 self._save(job)
             if not answered:
@@ -599,10 +621,15 @@ class Runner:
                 outcome, error = 'failed', {'code': 'branch_violation', 'message': 'Branch isolation check failed; operator inspection required'}
                 self.recovery_required = True
             if outcome == 'succeeded':
-                result, flags, binding, error = validation.validate(
-                    worktree, base, self.sanitize, self._stop,
-                    (self.config.repo_path, self.config.state_dir, self.config.work_root),
-                )
+                validation_start = time.monotonic()
+                try:
+                    result, flags, binding, error = validation.validate(
+                        worktree, base, self.sanitize, self._stop,
+                        (self.config.repo_path, self.config.state_dir, self.config.work_root),
+                    )
+                finally:
+                    if timing is not None:
+                        timing['validation_seconds'] = time.monotonic() - validation_start
                 job.update(validation=result, flags=flags, validation_fingerprint=binding)
                 if error:
                     outcome = 'failed'
@@ -670,6 +697,9 @@ class Runner:
                 except RuntimeError:
                     self.recovery_required = True
                     outcome, error = 'failed', {'code': 'branch_violation', 'message': 'Source isolation requires operator inspection'}
+            if timing is not None:
+                execution_end = validation_start if validation_start is not None else time.monotonic()
+                timing['execution_seconds'] = (previous_execution or 0) + execution_end - execution_start
             job.update(status=outcome, error=error, finished_at=now())
             if outcome != WAITING:
                 job.update(question=None, question_id=None)
@@ -735,6 +765,7 @@ class Runner:
         if not self.config.delivery_token:
             raise RequestError(503, 'delivery_disabled', 'Branch delivery is not configured')
         with self._delivery_lock:
+            delivery_start = time.monotonic()
             with self._mutex:
                 row = self._get(run_id)
                 if not row:
@@ -766,6 +797,8 @@ class Runner:
                 if not matches:
                     raise RequestError(409, 'validation_required', 'Worktree contents changed after validation')
                 if job.get('delivery', {}).get('state') == 'pushed':
+                    with self._mutex:
+                        self._record_metrics(job)
                     return self._delivery_view(job)
                 safe = ['-c', 'core.hooksPath=' + os.devnull, '-c', 'commit.gpgsign=false']
                 identity = 'factory-runner@users.noreply.github.com'
@@ -812,6 +845,8 @@ class Runner:
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                timeout=120, check=True)
                 job['delivery']['state'] = 'pushed'
+                if '_metrics' in job:
+                    job['_metrics']['delivery_seconds'] = time.monotonic() - delivery_start
                 with self._mutex:
                     self._save(job)
                 return self._delivery_view(job)
@@ -879,6 +914,9 @@ class Handler(BaseHTTPRequestHandler):
             url = urlsplit(self.path)
             if url.query or url.fragment:
                 raise RequestError(400, 'invalid_request', 'Query parameters are not supported')
+            if self.command == 'GET' and url.path == '/metrics':
+                self.send_json(200, self.server.runner.metrics.summary())
+                return
             if self.command == 'POST' and url.path == '/tasks':
                 return self.accepted(self.server.runner.submit(self.read_body()))
             continuation = re.fullmatch(r'/tasks/([A-Za-z0-9][A-Za-z0-9._-]{0,63})/continuation', url.path)

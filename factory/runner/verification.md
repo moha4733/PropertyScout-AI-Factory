@@ -258,3 +258,36 @@ scripts and documentation, and corrected the Node image ID typo (`...85f5`). Res
 live smoke test with a fake model endpoint 57 passed / 0 failed (`factory/docs/evidence/adv02-smoke-2026-12-14.txt`); real proxy
 checks 7 passed; one real minimal Codex call 5 passed (operator-reported). Acceptance-criteria mapping, residual risks (mount-source
 race, no `git` in the container, memory) and interventions are in `factory/docs/evidence/adv02-docker-isolation-2026-12-14.json`.
+
+### Runner metrics verification
+
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest factory.runner.tests.test_metrics -v`
+passed all five controlled tests on December 15, 2026.
+
+- AC-01 and AC-03 checked the persisted identity, status, timestamps, validation
+  result, and flag count. Fixture output, prompt, answer, question, and file
+  content were excluded from the metrics data and HTTP response.
+- AC-02 used a controlled clock to measure 12 seconds across two execution
+  attempts and 3 seconds of validation, excluding the gap between attempts.
+  It checked one question, one accepted continuation, and a null delivery
+  duration before delivery.
+- AC-04 checked 25 fixture runs, status totals, a 12-second median, a 24-second
+  maximum, and the order and size of the 20-record recent list.
+- AC-05 exercised the HTTP handler over a socket pair. Missing and invalid
+  bearer tokens returned 401. A valid bearer token returned 200.
+- AC-06 reopened the store, repeated the delivery request, and checked one
+  record and one simulated push with the original 6-second duration. It also
+  reopened the runner twice and verified a single interrupted record with a
+  null execution measurement.
+- AC-07 injected a SQLite write error and checked that the durable failed run
+  retained its original result.
+- AC-08 covered success, failure, questions, continuation, restart,
+  authentication, bounded output, repeated delivery, and persistence failure
+  with fixtures and mocks. No model calls or real tokens were used.
+- AC-09 parsed OpenAPI and checked the authenticated route, response codes,
+  20-record bound, and field names against a fixture response and the README.
+
+The existing full runner suite was skipped because its integration fixtures
+start background HTTP services and exercise Git writes, which were outside this
+task's execution authorization. The new tests use synchronous socket pairs and
+mock Git and agent execution.
