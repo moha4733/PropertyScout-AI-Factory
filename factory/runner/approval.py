@@ -18,6 +18,10 @@ class ApprovalUnavailable(ApprovalError):
 
 
 CREDENTIAL = re.compile(r'(?:github_pat_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\s+\S+', re.I)
+# Specifications legitimately say "bearer authentication"/"bearer tokens"; only a token-shaped value after
+# "Bearer" is credential material there. Exact configured secrets are still matched separately.
+SPECIFICATION_CREDENTIAL = re.compile(
+    r'(?:github_pat_|gh[pousr]_|sk-)[A-Za-z0-9_-]+|AKIA[A-Z0-9]{16}|Bearer\s+[A-Za-z0-9._~+/=-]{20,}', re.I)
 ANSWER = re.compile(r'factory answer ([A-Za-z0-9._-]{1,64}) (q[1-9][0-9]?-[0-9a-f]{8})[ \t]*\r?\n(.*)', re.S)
 
 
