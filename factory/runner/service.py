@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from . import validation
 from .container.execution import ContainerCleanupFailed, ContainerExecution, IsolationUnavailable, result_from_events
-from .approval import CREDENTIAL, ApprovalError, ApprovalUnavailable, GitHubApproval, find_answer
+from .approval import CREDENTIAL, SPECIFICATION_CREDENTIAL, ApprovalError, ApprovalUnavailable, GitHubApproval, find_answer
 from .processes import CleanupUnverified, Supervisor, MARKER
 
 ACTIVE = {'queued', 'running'}
@@ -265,7 +265,7 @@ class Runner:
         for secret in self._secrets():
             if secret in task.specification:
                 raise ApprovalError('Potential credential material in specification')
-        if CREDENTIAL.search(task.specification):
+        if SPECIFICATION_CREDENTIAL.search(task.specification):
             raise ApprovalError('Potential credential material in specification')
         return task
 

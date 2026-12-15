@@ -234,6 +234,37 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.request()[0], 403)
         self.assertEqual(self.launches(), [])
 
+    def reword(self, old, new):
+        """Apply one wording change consistently to the Issue and every comment, as a real approved spec would."""
+        data = self.github.data
+        data['issue']['body'] = data['issue']['body'].replace(old, new)
+        for item in data['comments']:
+            item['body'] = item['body'].replace(old, new)
+
+    def test_bearer_authentication_wording_in_specification_is_admitted(self):
+        """Regression: Issue #57 AC-05 says 'bearer authentication', which the old scan rejected as a credential."""
+        self.reword('Authenticate HTTP, bind locally, and prohibit arbitrary commands and paths.',
+                    'The endpoint needs the same bearer authentication as the other endpoints.')
+        self.reword('Use HTTP 403', 'Reject missing bearer tokens with HTTP 401 and use HTTP 403')
+        self.assertIn('bearer authentication', self.github.data['issue']['body'])
+        self.assertEqual(self.request()[0], 202)
+        self.assertEqual(self.wait()['status'], 'succeeded')
+        self.assertEqual(len(self.launches()), 1)
+
+    def test_token_shaped_credentials_in_specification_are_still_rejected(self):
+        values = ['Bearer abcdefghijklmnopqrstuvwxyz0123456789', 'bearer   AbCdEf0123456789.AbCdEf0123456789',
+                  'ghp_abcdefghijklmnopqrstuvwxyz', 'github_pat_11ABCDEFG0123456789', 'sk-abcdefghijklmnop',
+                  'AKIAABCDEFGHIJKLMNOP', GITHUB, TOKEN]
+        for n, value in enumerate(values):
+            self.github.data = evidence()
+            self.reword('Authenticate HTTP, bind locally, and prohibit arbitrary commands and paths.',
+                        'Authenticate HTTP with ' + value + ' and bind locally.')
+            with self.subTest(value=value[:12]):
+                status, body = self.request(data=self.payload('cred-' + str(n)))
+                self.assertEqual(status, 403, body)
+                self.assertEqual(body['error']['code'], 'approval_invalid')
+        self.assertEqual(self.launches(), [])
+
     def test_valid_open_questions_can_be_explicitly_approved_and_exclusions_hold(self):
         self.github.data['issue']['labels'] = [{'name': 'factory:waiting-for-you'}]
         excluded = self.payload('excluded')
