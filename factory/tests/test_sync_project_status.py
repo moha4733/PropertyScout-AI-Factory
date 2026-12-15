@@ -30,8 +30,8 @@ def issue(number, *labels, more=False):
     return {'id': 'I_%d' % number, 'number': number, 'labels': {'pageInfo': {'hasNextPage': more}, 'nodes': [{'name': l} for l in labels]}}
 
 
-def card(number, status):
-    return {'id': 'PVTI_%d' % number, 'content': {'number': number}, 's': {'name': status} if status else None}
+def card(number, status, issue_id=None):
+    return {'id': 'PVTI_%d' % number, 'content': {'id': issue_id or 'I_%d' % number, 'number': number}, 's': {'name': status} if status else None}
 
 
 def fixture(issues, cards, options=STATUSES, more_issues=False, more_items=False):
@@ -76,8 +76,25 @@ class SyncPlanTests(unittest.TestCase):
         self.assertEqual(self.plan([issue(9, 'factory:done')], [card(9, 'Ideas'), card(9, 'Done')])['ok'], [])
 
     def test_unrelated_cards_and_pull_requests_are_ignored(self):
-        cards = [{'id': 'x', 'content': {}, 's': {'name': 'Ideas'}}, card(99, 'Ideas')]
+        cards = [{'id': 'x', 'content': {}, 's': {'name': 'Ideas'}}, card(99, 'Ideas')]  # draft/PR-like and unrelated cards
         self.assertEqual(self.plan([issue(1, 'factory:ideas')], cards + [card(1, 'Ideas')])['ok'], [])
+
+    def test_cards_are_matched_by_issue_node_id_not_by_number(self):
+        # Another repository's Issue #5 sits on the board already in the Status we want: it must not hide our missing card.
+        foreign = card(5, 'Done', issue_id='I_OTHER_REPO_5')
+        out = self.plan([issue(5, 'factory:done')], [foreign])['ok']
+        self.assertEqual([(a['number'], a['reason'], a['itemId']) for a in out], [(5, 'card_missing', '')])
+        # ...and it must not be mistaken for a duplicate of our card, nor be touched.
+        ours = card(5, 'Building')
+        out = self.plan([issue(5, 'factory:done')], [foreign, ours])['ok']
+        self.assertEqual([(a['reason'], a['itemId']) for a in out], [('status_differs', 'PVTI_5')])
+        self.assertEqual(self.plan([issue(5, 'factory:done')], [foreign, card(5, 'Done')])['ok'], [])
+
+    def test_existing_card_id_is_reused_and_only_missing_cards_need_an_add(self):
+        out = self.plan([issue(5, 'factory:done'), issue(6, 'factory:stuck')], [card(5, 'Building')])['ok']
+        by_number = {a['number']: a for a in out}
+        self.assertEqual((by_number[5]['reason'], by_number[5]['itemId']), ('status_differs', 'PVTI_5'))
+        self.assertEqual((by_number[6]['reason'], by_number[6]['itemId']), ('card_missing', ''))
 
     def test_fail_closed_on_partial_views_missing_options_and_errors(self):
         for kwargs in ({'more_issues': True}, {'more_items': True}, {'options': STATUSES[:-1]}):
@@ -92,7 +109,7 @@ class SyncPlanTests(unittest.TestCase):
         plan = [{'number': 1, 'desired': 'Done', 'current': None, 'reason': 'card_missing'}]
         ok = run('assert', {'plan': plan, 'done': [{'data': {'updateProjectV2ItemFieldValue': {'projectV2Item': {'id': 'i'}}}}]})
         self.assertEqual(ok['ok'], [{'number': 1, 'status': 'Done', 'was': None, 'reason': 'card_missing'}])
-        self.assertIn('update failed for Issue #1', run('assert', {'plan': plan, 'done': [{'errors': [{'message': 'x'}]}]})['error'])
+        self.assertIn('Status update failed', run('assert', {'plan': plan, 'done': [{'errors': [{'message': 'x'}]}]})['error'])
         self.assertIn('0 of 1', run('assert', {'plan': plan, 'done': []})['error'])
 
 
@@ -120,6 +137,19 @@ class SyncWorkflowSafetyTests(unittest.TestCase):
         readers = [p.name for p in list((root / 'workflows').glob('*.json')) + list((root / 'runner').glob('*.py'))
                    if p.name != 'sync-project-status.json' and re.search(r'projectV2|fieldValueByName|ProjectV2', p.read_text())]
         self.assertEqual(readers, [], 'moving a card must never authorize or trigger execution')
+
+    def test_add_mutation_is_reached_only_for_missing_cards(self):
+        c = WF['connections']
+        iff = next(n for n in WF['nodes'] if n['name'] == 'Card missing?')
+        cond = iff['parameters']['conditions']['conditions'][0]
+        self.assertEqual((cond['leftValue'], cond['rightValue'], cond['operator']['operation']), ('={{$json.itemId}}', '', 'equals'))
+        self.assertEqual([[e['node'] for e in ch] for ch in c['Card missing?']['main']], [['Ensure card'], ['Set Status']])
+        self.assertEqual([e['node'] for ch in c['Plan sync']['main'] for e in ch], ['Card missing?'])
+        self.assertEqual([e['node'] for ch in c['Ensure card']['main'] for e in ch], ['Set Status'])
+        inbound = [src for src, out in c.items() for ch in out['main'] for e in ch if e['node'] == 'Ensure card']
+        self.assertEqual(inbound, ['Card missing?'])
+        set_body = next(n for n in WF['nodes'] if n['name'] == 'Set Status')['parameters']['jsonBody']
+        self.assertIn('$json.itemId || $json.data.addProjectV2ItemById.item.id', set_body)
 
     def test_schedule_and_connections(self):
         self.assertEqual(sum(n['type'] == 'n8n-nodes-base.scheduleTrigger' for n in WF['nodes']), 1)
