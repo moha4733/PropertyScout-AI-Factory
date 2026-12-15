@@ -12,3 +12,20 @@ function formatPrice(price) {
 }
 
 exports.formatPrice = formatPrice;
+
+function formatPriceRange(min, max) {
+  const minPrice = formatPrice(min);
+  const maxPrice = formatPrice(max);
+
+  if (!minPrice || !maxPrice) {
+    return '';
+  }
+
+  if (minPrice === maxPrice) {
+    return minPrice;
+  }
+
+  return min > max ? `${maxPrice} – ${minPrice}` : `${minPrice} – ${maxPrice}`;
+}
+
+exports.formatPriceRange = formatPriceRange;
