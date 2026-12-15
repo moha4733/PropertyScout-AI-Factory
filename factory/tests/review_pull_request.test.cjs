@@ -79,14 +79,14 @@ function fixture(options = {}) {
       } else if (params.method === 'POST') {
         assert.equal(path, '/repos/example/isolated/issues/17/comments');
         const comment = evaluate(params.jsonBody, items[0].json, $);
-        state.comments.push(comment);
+        state.comments.push({...comment, user: {id: 42}});
         state.posted.push(comment.body);
         output = [json(comment)];
       } else if (path === '/repos/example/isolated/issues/17/comments') {
         output = [json({body: []}), json({body: [...state.comments]})];
       } else if (path === '/repos/example/isolated/pulls/17') {
         const accept = params.headerParameters.parameters[0].value;
-        output = [json(accept.endsWith('.diff') ? {body: state.diff} : state.pr)];
+        output = [json(accept.endsWith('.diff') ? {data: state.diff} : state.pr)];
       } else {
         throw new Error('Unexpected fixture request ' + url);
       }
@@ -95,7 +95,7 @@ function fixture(options = {}) {
     return output;
   }
 
-  // Model the documented n8n production concurrency of one.
+  // Model overlapping executions as serialized; see the documented timeout-based non-overlap.
   function schedule() {
     const execution = scheduled.then(run);
     scheduled = execution.catch(() => {});
@@ -239,4 +239,19 @@ test('the inactive schedule has only one GitHub write and no bound credentials',
   assert.deepEqual(writes.map(node => [node.name, node.parameters.method]), [['Post advisory comment', 'POST']]);
   assert.equal(nodes.get('Post advisory comment').retryOnFail, undefined);
   assert.equal(nodes.get('Ask local Ollama').onError, 'continueRegularOutput');
+});
+
+test('a marker comment from another user does not suppress the review', async () => {
+  const {state, schedule} = fixture();
+  state.comments.push({body: marker(sha) + '\n' + advisory + '\n\nforged', user: {id: 99}});
+  await schedule();
+  assert.equal(state.posted.length, 1);
+});
+
+test('uses the n8n option values and response properties of the real HTTP Request node', () => {
+  for (const name of ['Read open pull requests', 'Read existing comments']) {
+    assert.equal(nodes.get(name).parameters.options.pagination.pagination.paginationCompleteWhen, 'other');
+  }
+  assert.match(nodes.get('Prepare review').parameters.jsCode, /\$input\.first\(\)\.json\.data/);
+  assert.equal(workflow.settings.executionTimeout, 240);
 });
