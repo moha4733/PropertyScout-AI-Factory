@@ -23,6 +23,159 @@
     }
   ],
   "paths": {
+    "/metrics": {
+      "get": {
+        "operationId": "getMetrics",
+        "summary": "Get persisted runner metrics",
+        "responses": {
+          "200": {
+            "description": "Bounded metrics summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "runs_per_status",
+                    "median_duration_seconds",
+                    "max_duration_seconds",
+                    "recent_runs"
+                  ],
+                  "properties": {
+                    "runs_per_status": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "median_duration_seconds": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Median of available execution durations."
+                    },
+                    "max_duration_seconds": {
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "description": "Maximum of available execution durations."
+                    },
+                    "recent_runs": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "run_id",
+                          "issue_number",
+                          "status",
+                          "error_code",
+                          "started_at",
+                          "finished_at",
+                          "execution_seconds",
+                          "validation_seconds",
+                          "delivery_seconds",
+                          "question_count",
+                          "continuation_count",
+                          "validation_status",
+                          "flag_count"
+                        ],
+                        "properties": {
+                          "run_id": {
+                            "type": "string",
+                            "description": "Run ID from the runner start record."
+                          },
+                          "issue_number": {
+                            "type": "integer",
+                            "description": "Issue number from the runner start record."
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "Latest persisted runner status."
+                          },
+                          "error_code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Machine-readable runner error code."
+                          },
+                          "started_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "First execution start time in UTC.",
+                            "format": "date-time"
+                          },
+                          "finished_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Latest attempt end time in UTC.",
+                            "format": "date-time"
+                          },
+                          "execution_seconds": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "Measured active execution across attempts, excluding validation and human waiting."
+                          },
+                          "validation_seconds": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "Elapsed validation time."
+                          },
+                          "delivery_seconds": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "Elapsed time of the successful delivery request."
+                          },
+                          "question_count": {
+                            "type": "integer",
+                            "description": "Number of recorded agent questions."
+                          },
+                          "continuation_count": {
+                            "type": "integer",
+                            "description": "Number of accepted continuations."
+                          },
+                          "validation_status": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Runner validation status."
+                          },
+                          "flag_count": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Number of validation flags."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token"
+          }
+        }
+      }
+    },
     "/tasks": {
       "post": {
         "operationId": "submitTask",

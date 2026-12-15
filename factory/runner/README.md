@@ -271,3 +271,26 @@ warnings (harmless, but visible in older logs).
    (smoke test) or 1,500 MiB (real call) of available VM memory; close heavy applications first.
 4. **Shared engine.** Docker Desktop has one engine, owned by the operator. Isolation relies on the internal network, dropped
    capabilities, read-only root filesystem, two bind mounts and no socket, each verified by the smoke test.
+
+### Runner metrics
+
+Use the runner's bearer authentication to call `GET /metrics`. The response
+contains `runs_per_status`, `median_duration_seconds`, `max_duration_seconds`,
+and `recent_runs`. Duration statistics use available active execution times.
+The most recent 20 runs are ordered newest first by admission time, with run ID
+breaking ties.
+
+The runner keeps one record per run in `metrics.sqlite` in its state directory.
+Each record has `run_id` and `issue_number` from runner state, the latest
+`status`, `error_code`, first execution `started_at`, and latest attempt
+`finished_at`. It also includes `execution_seconds`, `validation_seconds`,
+`delivery_seconds`, `question_count`, `continuation_count`,
+`validation_status`, and `flag_count`. Unavailable values are JSON `null`.
+Execution time adds the active execution attempts and excludes validation and
+time spent waiting on a human. Delivery time measures the successful delivery
+request. Retries after successful delivery preserve that measurement.
+
+Records contain only these fields. Metrics writes are best effort and the
+runner can restore records for instrumented runs from its durable state on
+restart. Runs predating instrumentation are excluded. Controlled test results
+are recorded in [verification.md](verification.md).
