@@ -84,7 +84,7 @@ React Native og Expo driver mobilappen. React Navigation styrer skærmskift, og 
 - [Projektkrav](docs/krav.md) og [brugerflow](docs/brugerflow.md)
 - [Arkitektur](docs/arkitektur.md), [ER-diagram](docs/er-diagram.md) og [teknisk plan](docs/teknisk-plan.md)
 - [Opsætning af serverfunktionen og Resend](docs/resend.md)
-- Screenshots til aflevering · [Junes](junes/screenshots) · [Mohamed](mohamed/screenshots)
+- Screenshots til aflevering (ikke en del af denne kopi) · [Junes](https://github.com/moha4733/PropertyScout/tree/main/junes/screenshots) · [Mohamed](https://github.com/moha4733/PropertyScout/tree/main/mohamed/screenshots)
 
 ## Licens
 

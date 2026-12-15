@@ -67,7 +67,7 @@ supabase/
   migrations/           Tabeller, adgangsregler, bucket, før/efter, salgsfelter, spambeskyttelse
   functions/            submit-interest
   seed_salgsindhold.sql Salgstekster og investeringsbeløb
-media/                  Billeder og plantegninger pr. by (kopi af det, der ligger i Storage)
+media/                  Billeder og plantegninger pr. by (kopi af det, der ligger i Storage; ikke en del af denne kopi, findes i det oprindelige repo)
 docs/                   Krav, brugerflow, ER-diagram, arkitektur, teknisk status, Resend
 ```
 
