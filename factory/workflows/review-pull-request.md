@@ -1,6 +1,10 @@
 # Review Pull Request
 
-This inactive n8n workflow polls the configured GitHub repository every five minutes for open PRs from the configured factory bot. It uses the bot's numeric GitHub user ID, the base repository, the `factory/issue-*` head branch, and the head SHA to select PRs. It rechecks eligibility and the head SHA before posting.
+This n8n workflow polls the configured GitHub repository every five minutes for open PRs from the configured factory bot. It uses the bot's numeric GitHub user ID, the base repository, the `factory/issue-*` head branch, and the head SHA to select PRs. It rechecks eligibility and the head SHA before posting.
+
+**Status (15 Dec 2026).** The export ships inactive (`active: false`) and a human activates it after import. It was imported and activated in the factory's n8n and verified live on PR #63: one advisory comment by the factory bot, carrying the marker for the head SHA, and no second comment on the two later scheduled cycles. Evidence: [advisory-review-pr-63-2026-12-15.md](../docs/evidence/advisory-review-pr-63-2026-12-15.md). The import steps below are the original instructions and stay valid for a new installation.
+
+**What the review does not do.** It sends the model only the pull request diff. It never reads the Issue, the approved specification or its acceptance criteria, so it cannot check whether a criterion is met, and an empty review is not evidence that the task is done. Acceptance is checked by a human QA; see [pr-63-qa-2026-12-15.md](../docs/evidence/pr-63-qa-2026-12-15.md). On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct) and none was a real defect.
 
 ## Import and activation
 
@@ -25,4 +29,4 @@ The controlled run passed all 9 tests with no AI tokens or service calls. The fi
 
 The fixtures simulate n8n. A separate run on a throwaway n8n 2.45.7 container with mock GitHub and Ollama servers (not part of this test file) found that the real HTTP Request node needs `paginationCompleteWhen: other` and returns text bodies in `json.data`; both are fixed here. Pagination beyond the first page of 100 pull requests or comments was not verified to advance in that run, so a pull request with more than 100 comments fails the execution without posting.
 
-Live n8n import, production queue behavior, GitHub access, and Ollama connectivity remain to be verified in the isolated environment during human setup.
+Verified live on PR #63: n8n import, GitHub read and comment access, Ollama connectivity, posting by the factory bot and no duplicate on later cycles. **Not verified:** pagination past the first page of 100 pull requests or comments, and behavior on a multi-instance or queue-mode n8n. The workflow saves no execution data, so a per-run success status cannot be read back; success is inferred from the posted comment.

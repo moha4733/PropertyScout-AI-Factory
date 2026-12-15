@@ -10,7 +10,7 @@ Status words: **Verified** means checked and recorded in this repository or in a
 
 ## Contents
 
-[Overview](#overview) · [Architecture](#architecture) · [The six workflows](#the-six-workflows) · [The runner](#the-runner) · [Security](#security) · [Setup and usage](#setup-and-usage) · [Results](#results) · [Limitations](#limitations-and-pending-checks) · [OpenAI benchmark](#openai-review-benchmark-unsuccessful) · [Tests](#tests) · [Further reading](#further-reading)
+[Overview](#overview) · [Architecture](#architecture) · [The six workflows](#the-six-workflows) · [Specification artifacts](#specification-template-refinement-prompt-and-example) · [The runner](#the-runner) · [Security](#security) · [Setup and usage](#setup-and-usage) · [Results](#results) · [Limitations](#limitations-and-pending-checks) · [OpenAI benchmark](#openai-review-benchmark-unsuccessful) · [Tests](#tests) · [Further reading](#further-reading)
 
 ## Overview
 
@@ -61,9 +61,19 @@ Source in [factory/workflows/](factory/workflows/README.md). They are exported w
 | Collect Results | 2 min | Reads the result, publishes agent questions, marks failures Stuck, requests branch delivery and opens the PR with `Closes #N` |
 | Track Pull Requests | 5 min | Moves a linked PR to Your QA; marks Done only after a human Product Owner merge (bot, App and auto-merge evidence rejected) |
 | Sync Project Status | 5 min | Mirrors the label to the Project #6 card; writes only when a card is missing or differs |
-| [Review Pull Request](factory/workflows/review-pull-request.md) | 5 min | One advisory Ollama review per bot PR head SHA; skips diffs over 20,000 characters |
+| [Review Pull Request](factory/workflows/review-pull-request.md) | 5 min | One advisory Ollama review per bot PR head SHA; skips diffs over 20,000 characters. It reads only the diff, not the Issue or its acceptance criteria |
 
 No workflow has a merge operation, and none saves execution data.
+
+## Specification template, refinement prompt and example
+
+| Artifact | Path | What it is |
+|---|---|---|
+| Issue form | [.github/ISSUE_TEMPLATE/basic-a-task.yml](.github/ISSUE_TEMPLATE/basic-a-task.yml) | The form a human uses to submit a task (label `factory:ideas`) |
+| Specification template | [factory/templates/basic-a-task.md](factory/templates/basic-a-task.md) | Section skeleton: original request, user benefit, scope, exclusions, assumptions and dependencies, edge cases, acceptance criteria |
+| Refinement prompt | [factory/prompts/refine-task.md](factory/prompts/refine-task.md) | Revision 2 prompt used by Refine Task. The workflow adds the JSON schema, the bounded Issue body, the original criterion IDs and verified feedback |
+| Example of a generated specification | [Issue #62, specification comment](https://github.com/moha4733/PropertyScout-AI-Factory/issues/62#issuecomment-7747630196) | A real Ollama-refined specification that the Product Owner approved; it keeps the original request verbatim and adds a verification method per criterion |
+| Example of a stored snapshot | [factory/specifications/issues/3/snapshots/](factory/specifications/issues/3/snapshots/00e6b13d8e0f454336e3b002b06d6736500e811f7577d9aff39f754e71fdf896.json) | The immutable snapshot format for bootstrap Issue #3. It was written by hand (`prompt_revision` `manual-bootstrap-v1`, no model), so it shows the format, not model output |
 
 ## The runner
 
@@ -88,7 +98,7 @@ A standard-library Python HTTP service on loopback. Every endpoint needs `Author
 - **No secrets in the repository.** Exports carry no credential values; evidence files are sanitized.
 - **Humans decide.** Approval is an unedited `factory approve <spec-comment-id>` comment from the configured Product Owner account ID; merge is human-only.
 - **Fail closed.** Incomplete history, edited evidence, bot or App evidence and oversized input are denied. Credential-like text is refused before it enters a prompt.
-- **Advisory review only.** The comment is headed "Advisory AI review, not an approval", is marked with the head SHA, and only a marker from the factory bot counts.
+- **Advisory review only, and not against the criteria.** The review sees the pull request diff and nothing else: no Issue, specification or acceptance criteria, so it cannot confirm that a criterion is met. Acceptance is checked by a human QA (for example [pr-63-qa](factory/docs/evidence/pr-63-qa-2026-12-15.md)). The comment is headed "Advisory AI review, not an approval", is marked with the head SHA, and only a marker from the factory bot counts.
 - **Untrusted diffs.** The diff is sent as data in a separate message, output is schema-validated and rendered text is escaped.
 - **Original PropertyScout untouched.**
 
@@ -103,7 +113,7 @@ Credential permissions, as recorded in the workflow documentation and the operat
 | `FACTORY_DELIVERY_TOKEN` (runner) | Fine-grained, this repository, Contents write only | Branch delivery |
 | Model key (proxy) | A file readable only by the proxy and the operator | Calls to OpenAI |
 
-`main` needs a ruleset that blocks direct pushes and requires an approving review. Its live configuration is **pending**.
+**Branch protection on `main` (read from the GitHub API on 15 Dec 2026).** Three rulesets are active, and the classic branch protection is off. "Main: pull requests only" requires a pull request and blocks deletion and non-fast-forward updates, but it requires **zero approving reviews** and no status checks. "Main: only the administrator updates" restricts updates to `main` to the repository admin role, which is the only bypass. The factory bot has `write` permission only and auto-merge is disabled, so by these rules only the administrator can land a change. This was read from the configuration, not tested by attempting a merge. The "one required approval" setup recommended in the [runner README](factory/runner/README.md) is therefore **not** what is deployed, and there is no CI or required status check.
 
 ## Setup and usage
 
@@ -140,9 +150,9 @@ Task #50 first failed delivery because of a credential binding (fixed by a human
 
 - **Pending: Expo/Metro and a real-phone check for PR #63.** The UI behavior was tested only in a harness with stand-ins and a mocked service ([harness](factory/docs/evidence/pr-63-qa-harness/README.md)). Metro's handling of the CommonJS import was not tested. The specification assigns this check to the Product Owner.
 - **Pending: live run metrics** for #57, #60 and #62 (needs the runner token and state directory).
-- **Pending:** the live ruleset on `main`; the effective scope of each credential.
+- **Pending:** the effective scope of each credential (token scopes were not read). The `main` rulesets are verified; see Security.
 - **Pagination.** Refine, Start and Collect treat 100 or more comments, or a next-page link, as an incomplete history and refuse or skip the Issue. Track Pull Requests refuses to update when comments or the PR timeline continue on a further page. Sync refuses more than 100 Issues or items. Review Pull Request is the only workflow using n8n's pagination option; it was checked against a mock but **not verified to advance past page one**.
-- **Review quality.** On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct); none was a real defect. It is a hint, not a verdict. Review execution status is not stored, so success is inferred from the posted comment.
+- **Review quality.** On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct); none was a real defect. It is a hint, not a verdict. It does not check acceptance criteria at all (it never receives them), so a clean review says nothing about whether an Issue is done. Review execution status is not stored, so success is inferred from the posted comment.
 - **Resources.** The host has 8 GB of RAM and no swap; the model needs about 4.3 GB when loaded, and free memory dipped to about 11 % during one review.
 - **Native tests** need macOS `sandbox-exec`. `node --test <directory>` fails on Node 24; the runner uses explicit test files.
 

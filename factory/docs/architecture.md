@@ -76,6 +76,7 @@ How to read it:
 
 - **Where the models run.** Ollama (on the host) does specification refinement and the advisory review. The coding agent uses the OpenAI API, but only through the model proxy, which holds the key and forwards a single request type. In container mode (the deployed mode) the agent container and the runner never hold the key; the runner's non-container mode, which uses a task-scoped key, is not the deployed configuration.
 - **Where the humans are.** Filing, approving (`factory approve <spec-comment-id>`) and merging are human steps. No workflow and no runner endpoint can merge.
+- **What the advisory review sees.** Review Pull Request sends Ollama only the diff, so it cannot judge acceptance criteria. Acceptance is checked by a human.
 - **Validation before delivery.** The runner validates the agent's result itself, in a sandbox, before a branch can be delivered. A run is `succeeded` only after validation passes or is not applicable.
 - **State and metrics.** Task records, sessions and per-run measurements are persisted in SQLite in the runner's state directory. `GET /metrics` exposes the per-run measurements to a caller with the bearer token. No workflow in this repository calls it; it is an operator read.
 - **Delivery.** A separate write-only token pushes exactly `factory/<run-id>`. The bot account then opens the pull request through Collect Results.
@@ -119,5 +120,6 @@ Checked read-only on 15 Dec 2026; these are dated observations, not part of the 
 | Container mode, proxy-only egress, key held only by the proxy | Verified in earlier runs and evidence | [adv02-docker-isolation](evidence/adv02-docker-isolation-2026-12-14.json), [container demo](evidence/container-demo-issue-47-2026-12-14.json) |
 | Agent and proxy images exist locally | Verified (`factory-agent`, `factory-model-proxy`) | `docker images` |
 | Live values from `GET /metrics` for real runs | **Pending** | needs the runner token and operator access |
-| Value of `automatic_start_enabled`, credential scopes and expiry, ruleset on `main` | **Pending**, documented but not re-checked | operator notes, runner README |
+| Rulesets on `main`: pull request required with zero approving reviews; only the admin role may update `main`; bot has `write` only; auto-merge off | Verified from the GitHub API on 15 Dec 2026; not tested by attempting a merge | repository rulesets, see the README |
+| Value of `automatic_start_enabled`, credential scopes and expiry | **Pending**, documented but not re-checked | operator notes, runner README |
 | Mermaid rendering | See the checks recorded in the pull request | syntax check, GitHub preview |

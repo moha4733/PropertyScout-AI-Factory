@@ -89,6 +89,8 @@ Application code cannot make a GitHub token incapable of merging a pull request 
 - The delivery token: fine-grained, single repository, **Contents: write** and Metadata read only.
 - The n8n GitHub credential: Issues and Pull requests write, no Contents write, no Administration; it must not be able to bypass the ruleset.
 
+> **Live state on 15 Dec 2026 (read from the GitHub API, for the record).** The repository has a "pull requests only" ruleset on the default branch that requires a pull request but **zero approving reviews**, plus a ruleset that lets only the admin role update `main`. The factory bot has `write` permission and auto-merge is disabled. The one-required-approval setup below is a recommendation and is not what is deployed.
+
 #### Recommended setup for a solo developer who merges manually
 GitHub cannot scope a token to "create but not merge" a pull request, and a token owned by the repository owner can always merge. Separate *identities*, not just scopes:
 1. Create a second GitHub account (machine user) or GitHub App for automation, added with **write** (not admin) access. Use it for the runner's `FACTORY_DELIVERY_TOKEN` (fine-grained, this repository only, Contents: write, Metadata: read) and for the n8n credential bound **only** to the `Create pull request` node (Pull requests: write, Metadata: read).
