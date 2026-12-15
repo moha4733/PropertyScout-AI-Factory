@@ -25,7 +25,7 @@ Common to all five, by design: human filed the Issue, human approved the specifi
   runner lock (truncated) and a Codex package reinstall. Two agent questions (q1 tool host, q2 verification command) answered by the Product Owner.
   Basic B was switched on/off by hand. The host slept about 3 h 50 min before delivery (not a factory defect). The delivered PR content is purely automatic (1 commit).
 - **#38** (9 Dec): one refinement feedback, two approval comments (the first did not hand off), no agent questions. The PR was delivered automatically,
-  but QA found two blockers (sandbox profile aborted every command; guard false positive; skippable native tests) and the Product Owner added a
+  but QA found two blockers (every sandboxed command aborted; the merge guard rejected the `-f` flag used by the sandbox start) plus skippable native tests, and the Product Owner added a
   human correction commit (`702a8ea`) on the same branch. Follow-up human PRs #42 and #43 fixed sandbox and cleanup details. Merged 5 days after delivery.
 - **#45** (14 Dec): one agent question answered, one continuation. The PR was delivered automatically (14 files), then three human commits
   (`33638ca`, `2939125`, `f936a4c`; launcher mount pinning, macOS scripts, documentation) brought it to 30 files before merge. This task is mostly human-completed after delivery.
@@ -42,5 +42,5 @@ Common to all five, by design: human filed the Issue, human approved the specifi
 
 ## Honest summary
 Five bot-created PRs from automatic runs exist with merged, closed Issues in Done. Only #47 and #50's agent run were free of agent-side manual work; #38 and #45
-contain human commits added before merge and #35 needed several recoveries. A rubric that requires PRs to be unmodified automatic output would count #35, #37 (as delivered),
-#47 and #50 clearly; the Product Owner decides how to present #38 and #45. Tokens and cost are not recorded by the runner (ADV-03 does not add them either).
+contain human commits added before merge and #35 needed several recoveries. A rubric that requires PRs to be unmodified automatic output would clearly count Issues #35, #47 and #50;
+the Product Owner decides how to present #38 and #45, whose PRs received human commits before merge. Tokens and cost are not recorded by the runner (ADV-03 does not add them either).
