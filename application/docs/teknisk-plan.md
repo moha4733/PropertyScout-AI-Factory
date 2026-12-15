@@ -1,44 +1,58 @@
-# Teknisk plan
+# Teknisk status
 
-## Dependency-grundlag
+Status for teknikken bag PropertyScout. Opbygning og dataflow står i [arkitektur.md](arkitektur.md).
 
-Expo 58 er valgt af teamet. Kollegaens template er bevaret og suppleret med Supabase, react-native-maps, AsyncStorage og URL-polyfill via `expo install`. Projektet bruger ikke længere Danmarksnyheders Expo 57-lockfil. XML-parser er ikke med, da appen ikke kræver RSS/XML.
+## Dependencies
 
-| Dependency | Versionskrav |
-| --- | --- |
-| `@react-native-async-storage/async-storage` | `2.2.0` |
-| `@supabase/supabase-js` | `^2.119.0` |
-| `expo` | `~58.0.25` |
-| `expo-status-bar` | `~58.0.5` |
-| `react` | `19.3.0` |
-| `react-native` | `0.88.1` |
-| `react-native-maps` | `1.29.11` |
-| `react-native-url-polyfill` | `^4.0.0` |
+Versionerne er fastlagt i `package-lock.json`. Installér altid med `npm ci`, og tilføj nye Expo-pakker med `npx expo install`, så versionerne passer til Expo 58.
 
-## Klargøring og kontrol
+| Dependency | Versionskrav | Bruges til |
+| --- | --- | --- |
+| `expo` | `~58.0.25` | Expo SDK 58 |
+| `expo-status-bar` | `~58.0.5` | Statuslinjen |
+| `react` | `19.3.0` | React |
+| `react-native` | `0.88.1` | React Native |
+| `@react-navigation/native` | `^7.5.2` | Navigation |
+| `@react-navigation/native-stack` | `^7.21.1` | Stack med de fire skærme |
+| `react-native-screens` | `~4.30.1` | Kræves af React Navigation |
+| `react-native-safe-area-context` | `~5.11.1` | Skærmens kanter, bl.a. til "Vis interesse"-bjælken |
+| `react-native-maps` | `1.29.11` | Danmarkskortet |
+| `@supabase/supabase-js` | `^2.119.2` | Database, Storage og Edge-funktion |
+| `@react-native-async-storage/async-storage` | `2.2.0` | Installeret, men ikke importeret i koden |
+| `react-native-url-polyfill` | `^4.0.0` | Installeret, men ikke importeret i koden |
 
-- Dependencies er installeret, og `expo install --check` er bestået.
-- `package.json` og lockfilen er opdateret sammen.
-- Den eksisterende Expo-standardskærm og startkommandoer er bevaret; ingen PropertyScout-funktioner er implementeret.
-- `.gitignore` beskytter `.env` og lokale miljøfiler.
-- Telefonopstart er ikke afprøvet. Lint og TypeScript-kontrol er ikke opsat.
-- npm audit rapporterer tre moderate fund i kæden Expo → @expo/fingerprint → minimatch. Ingen automatisk majorændring er anvendt.
+De to sidste blev installeret til Supabase fra starten. Test appen på telefon, før de eventuelt fjernes.
 
-## Arbejdsplan til mandag
+Udviklingsafhængigheder: `typescript` og `@types/react`, som Expo bruger til `tsconfig.json`. Appens kode er JavaScript. Kun Edge-funktionen er TypeScript og kører på Deno i Supabase.
 
-1. Gennemgå krav, arkitektur og datamodel sammen.
-2. Kør `npm ci` og `npm start`, og kontrollér standardskærmen på jeres testtelefoner.
-3. Vælg og opsæt navigation og skærmstruktur. Et navigationsbibliotek er endnu ikke installeret.
-4. Opret et særskilt Supabase-projekt med tabeller og adgangsregler.
-5. Implementér kort og detaljer, derefter interesseformular og levering til JM.
-6. Afprøv forløbet på telefon, inklusive fejl og manuelt opdaterede pladser.
+## Opstart og miljø
+
+- Kopiér `.env.example` til `.env` og udfyld `EXPO_PUBLIC_SUPABASE_URL` og `EXPO_PUBLIC_SUPABASE_ANON_KEY`. `.gitignore` beskytter `.env` og lokale miljøfiler.
+- Start med `npm start` og åbn appen i Expo Go på telefonen.
+- Kun offentlige værdier må ligge i appen. Service-role-nøglen og Resend-nøglen sættes som Supabase secrets (se [resend.md](resend.md)).
+- Databasen bygges med migrationerne i `supabase/migrations/`. Salgstekster og investeringsbeløb ligger i `supabase/seed_salgsindhold.sql`.
+
+## Kvalitet og kontrol
+
+- Der er ikke opsat lint, typekontrol eller automatiske tests.
+- Funktionerne er afprøvet manuelt i Expo Go og ved at køre appens Supabase-forespørgsler med den offentlige nøgle.
+- `npm audit --omit=dev` (december 2026) finder 6 sårbarheder: 1 kritisk, 4 moderate og 1 lav. Alle ligger i pakker, som Expo bruger til at bygge og køre udviklingsserveren (`cross-spawn`, `minimatch`, `@expo/fingerprint`, `node-forge`, `terser`). `npm audit fix --force` er ikke kørt, fordi det ville kræve en ny Expo-version.
+
+## Kendte mangler
+
+- JM får ingen besked, når der kommer en ny interesse. Kun investoren får en kvittering.
+- Det er ikke besluttet, hvad der skal ske, når alle pladser på et projekt er optaget.
+- Flere billeder og plantegninger kommer fra boligannoncer og mæglermateriale. Rettighederne skal afklares, før appen vises offentligt.
+
+## Afprøvning
+
+Afprøv på telefon:
+
+- en pin åbner den rigtige detaljeside
+- billeder og plantegninger vises, og før/efter-knappen virker
+- afkastet er markeret som estimat, og ledige pladser er korrekte
+- formularen viser fejl ved ugyldigt input og succes ved gyldigt
+- kvitteringsmailen kommer frem
+- appen opfører sig ordentligt uden netværk og ved tomme data
 
 SDK-reference: https://docs.expo.dev/versions/v58.0.0/
-
-## Miljø og drift
-
-Brug egne Supabase-værdier til PropertyScout. Offentlige klientværdier kan udfyldes i `.env.local`; databaseadministratornøgler og mailhemmeligheder skal aldrig indgå i mobilappen. Hosting og mailudbyder afklares af teamet.
-
-## Planlagt afprøvning
-
-Kontrollér pin → korrekt detaljeside, billeder og plantegninger, estimeret afkast, beregning af ledige pladser, formularvalidering, levering til JM og genindlæsning efter manuel databaseændring. Test også tomme data og netværksfejl.
