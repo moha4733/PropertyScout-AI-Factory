@@ -56,7 +56,7 @@ All nine PRs were opened by the factory bot and merged by the human Product Owne
 ### #57 ADV-03 Run metrics in the runner (PR #59)
 - **Acceptance criteria:** VERIFIED by the merged unit tests (`factory/runner/tests/test_metrics.py`) and the runner documentation (`factory/runner/README.md`, `verification.md`). The PR changed 6 files (+522/−7).
 - **Evidence:** the PR itself and runner docs; no dedicated evidence file exists for this task. The five controlled metrics tests are recorded in `factory/runner/verification.md`.
-- **NOT VERIFIED:** live metrics from real runs. The runner exposes them through the authenticated `GET /metrics` (`runs_per_status`, `median_duration_seconds`, `max_duration_seconds`, the 20 most recent runs) and keeps them in `metrics.sqlite` in its state directory. Both need the runner token and operator access; neither was used. No live metric values are claimed here.
+- **Live metrics (VERIFIED by the Product Owner, 16 Dec 2026):** the authenticated `GET /metrics` returned 5 runs (4 `succeeded`, 1 `failed`), median 30.36 s, maximum 144.07 s, 3 deliveries averaging 2.21 s, 1 question, 1 continuation, 0 flags. The figures were supplied by the Product Owner and not re-read by the assistant, and they are not broken out per Issue except for #66. See `runner-metrics-2026-12-16.md`.
 - **Limitations:** metrics writes are best effort; tokens and cost are not recorded by the runner (stated in the BA-05 summary). The Issue went through four specification drafts before approval.
 
 ### #60 ADV-04 Advisory AI review of pull requests (PR #61)
@@ -87,7 +87,8 @@ Eight acceptance criteria, as approved in the specification comment:
 - **Criterion 6, marker description (VERIFIED on a device with a mock backend):** the Product Owner's iPhone QA reported the map callouts correct; see `mobile-qa-2026-12-16.md`. The backend was an isolated mock, not the real database.
 - **Delivery (class B).** Three runs were needed. `issue-66-7765034468` failed with `isolation_unavailable` because the model proxy container had stopped after the Docker restart (restart policy `no`); it was restarted with the documented `docker start`. `issue-66-7765323507` succeeded with validation 15/15 but was never delivered: Start Task counted the old handoff for the renewed approval, so Collect Results and Track Pull Requests never verified the run. That was fixed in PR #68 (a handoff must come after the latest approval). The run and its diff are preserved as evidence but it was retired, because its base commit no longer matched the runner source after the source synchronization. `issue-66-7766429835` then ran end to end without help: handoff, run-intent and start markers, container, validation, delivery of `factory/issue-66-7766429835`, PR #69, `factory:your-qa` at 10:21:27 UTC, human merge 10:24:12 UTC, `factory:done` 10:26:33 UTC.
 - **Advisory review on PR #69 (ADV-04, live).** The review ran with the approved criteria and failed its own output validation (all eight criteria `unverifiable`, each with a file; the rule required an empty file). Fixed in PR #70 and deployed; the fix is **verified with fixtures only**: the already posted comment for that head SHA is never replaced, and no later live run has exercised the fix. The model's answer was weak even when accepted; see section 5.
-- **Evidence:** `issue-66-run-7765323507.md` and `.patch`, `isolation-unavailable-issue-66-2026-12-16.md`, `mobile-qa-2026-12-16.md`.
+- **Runner metrics for the three attempts (reported by the Product Owner):** 1.98 s `failed`/`isolation_unavailable`; 30.36 s `succeeded` but never delivered; 27.34 s `succeeded` and delivered. The runner therefore counted a success that was not an end-to-end delivery; the gap was in the workflow chain, not the runner.
+- **Evidence:** `issue-66-run-7765323507.md` and `.patch`, `isolation-unavailable-issue-66-2026-12-16.md`, `mobile-qa-2026-12-16.md`, `runner-metrics-2026-12-16.md`.
 
 ## 3. Cross-task limitations (from the evidence, not new findings)
 - Tokens and cost per run are not recorded by the runner.
@@ -106,7 +107,7 @@ Read-only checks on 15 Dec 2026:
 ## 5. Known limitations and pending checks
 
 **Pending checks (not done)**
-- Live run metrics for #57 (and #60, #62, #66): not collected, see section 2. The runner token was not used by the assistant.
+- Per-Issue live metrics for #57, #60 and #62: the aggregate values are on record (`runner-metrics-2026-12-16.md`), but they are not attributed to those Issues. The runner token was not used by the assistant.
 - Credential scopes were not read; the rulesets on `main` were re-read on 16 Dec 2026 and match this page.
 
 **Resolved since the first version of this page**
