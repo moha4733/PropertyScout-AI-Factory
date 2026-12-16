@@ -1,0 +1,88 @@
+diff --git a/application/src/components/PropertyMarker.js b/application/src/components/PropertyMarker.js
+--- a/application/src/components/PropertyMarker.js
++++ b/application/src/components/PropertyMarker.js
+@@ -1,6 +1,10 @@
+ import { Marker } from 'react-native-maps';
++import { getSeatAvailability } from '../utils/seatAvailability';
+ 
+ export default function PropertyMarker({ property, onPress }) {
++  const { label } = getSeatAvailability(property.samlede_pladser, property.optagede_pladser);
++  const description = property.adresse ? `${property.adresse} - ${label}` : label;
++
+   return (
+     <Marker
+       identifier={String(property.id)}
+@@ -9,7 +13,7 @@
+         longitude: Number(property.laengdegrad),
+       }}
+       title={property.navn || 'Ejendom'}
+-      description={property.adresse || ''}
++      description={description}
+       onPress={() => onPress(property.id)}
+     />
+   );
+diff --git a/application/src/utils/seatAvailability.js b/application/src/utils/seatAvailability.js
+--- a/application/src/utils/seatAvailability.js	1970-01-01 01:00:00
++++ b/application/src/utils/seatAvailability.js
+@@ -0,0 +1,19 @@
++function getSeatAvailability(samlede, optagede) {
++  if (!Number.isInteger(samlede) || !Number.isInteger(optagede)) {
++    return { total: 0, taken: 0, free: 0, status: 'unknown', label: 'Ikke oplyst' };
++  }
++
++  const total = Math.max(0, samlede);
++  const taken = Math.min(total, Math.max(0, optagede));
++  const free = total - taken;
++
++  if (free === 0) {
++    return { total, taken, free, status: 'full', label: 'Fuldtegnet' };
++  }
++
++  const status = free <= 2 ? 'few' : 'open';
++  const label = `${free} af ${total} ${free === 1 ? 'ledig' : 'ledige'}`;
++  return { total, taken, free, status, label };
++}
++
++exports.getSeatAvailability = getSeatAvailability;
+diff --git a/application/src/utils/seatAvailability.test.js b/application/src/utils/seatAvailability.test.js
+--- a/application/src/utils/seatAvailability.test.js	1970-01-01 01:00:00
++++ b/application/src/utils/seatAvailability.test.js
+@@ -0,0 +1,38 @@
++const assert = require('node:assert/strict');
++const { test } = require('node:test');
++const { getSeatAvailability } = require('./seatAvailability');
++
++test('reports open, few, and full availability with Danish labels', () => {
++  const cases = [
++    { taken: 7, free: 3, status: 'open', label: '3 af 10 ledige' },
++    { taken: 8, free: 2, status: 'few', label: '2 af 10 ledige' },
++    { taken: 9, free: 1, status: 'few', label: '1 af 10 ledig' },
++    { taken: 10, free: 0, status: 'full', label: 'Fuldtegnet' },
++  ];
++
++  for (const expected of cases) {
++    assert.deepEqual(getSeatAvailability(10, expected.taken), { total: 10, ...expected });
++  }
++});
++
++test('clamps negative totals and taken counts outside the available range', () => {
++  assert.deepEqual(getSeatAvailability(-5, 3), {
++    total: 0, taken: 0, free: 0, status: 'full', label: 'Fuldtegnet',
++  });
++  assert.deepEqual(getSeatAvailability(10, -3), {
++    total: 10, taken: 0, free: 10, status: 'open', label: '10 af 10 ledige',
++  });
++  assert.deepEqual(getSeatAvailability(10, 15), {
++    total: 10, taken: 10, free: 0, status: 'full', label: 'Fuldtegnet',
++  });
++});
++
++test('reports unknown availability when either count is invalid', () => {
++  const invalidCounts = [null, undefined, NaN, Infinity, -Infinity, '3', {}, 1.5];
++  const expected = { total: 0, taken: 0, free: 0, status: 'unknown', label: 'Ikke oplyst' };
++
++  for (const value of invalidCounts) {
++    assert.deepEqual(getSeatAvailability(value, 3), expected);
++    assert.deepEqual(getSeatAvailability(10, value), expected);
++  }
++});
