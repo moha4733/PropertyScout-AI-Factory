@@ -1,6 +1,10 @@
 import { Marker } from 'react-native-maps';
+import { getSeatAvailability } from '../utils/seatAvailability';
 
 export default function PropertyMarker({ property, onPress }) {
+  const { label } = getSeatAvailability(property.samlede_pladser, property.optagede_pladser);
+  const description = property.adresse ? `${property.adresse} - ${label}` : label;
+
   return (
     <Marker
       identifier={String(property.id)}
@@ -9,7 +13,7 @@ export default function PropertyMarker({ property, onPress }) {
         longitude: Number(property.laengdegrad),
       }}
       title={property.navn || 'Ejendom'}
-      description={property.adresse || ''}
+      description={description}
       onPress={() => onPress(property.id)}
     />
   );
