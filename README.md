@@ -2,7 +2,7 @@
 
 A human-supervised pipeline that turns a GitHub Issue into a reviewed pull request. A local model refines the Issue into a specification, a human approves it, a sandboxed coding agent implements it, the runner validates and delivers a branch, and a human reviews and merges. The factory never merges anything itself.
 
-The repository contains the factory (`factory/`), its specification (`specs/`) and a copy of the PropertyScout mobile app (`application/`) that the factory works on. The original PropertyScout repository and database are never modified; the copy under `application/` is the only application code the factory touches.
+The repository contains the factory (`factory/`), its historical planning artifacts (`factory/docs/history/`) and a copy of the PropertyScout mobile app (`application/`) that the factory works on. The original PropertyScout repository and database are never modified; the copy under `application/` is the only application code the factory touches.
 
 **Where data goes.** The factory is not fully local. GitHub holds Issues, branches and pull requests. Ollama (`llama3.2:3b`, on the host) does specification refinement and the advisory pull request review. The coding agent (Codex) calls the OpenAI API, but only through a model proxy container that holds the API key; in container mode, which is the deployed mode, the agent container and the runner never see the key.
 
@@ -192,4 +192,4 @@ These use fixtures, spend no model tokens and make no GitHub writes.
 - [factory/runner/README.md](factory/runner/README.md) and [verification.md](factory/runner/verification.md): runner contract and acceptance mapping
 - [factory/docs/bootstrap.md](factory/docs/bootstrap.md): the manual bootstrap and approvals
 - [factory/docs/evidence/project-setup.md](factory/docs/evidence/project-setup.md): Project #6 fields and lifecycle
-- `specs/001-basic-a-factory/`: specification and plan
+- [factory/docs/history/](factory/docs/history/README.md): historical planning artifacts (original Basic A specification, plan, tasks and constitution; not current specifications)

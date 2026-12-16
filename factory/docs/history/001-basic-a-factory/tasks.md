@@ -1,3 +1,5 @@
+> **Historical planning artifact, not a current specification.** Written before the factory was built (Basic A planning, November 2026). The deployed system and its current documentation are described in the [README](../../../../README.md) and [architecture.md](../../architecture.md); where this file differs, the README, architecture and evidence records are authoritative. Content is preserved unchanged below.
+
 # Exam-aligned delivery tasks
 
 **Status:** Proposed active plan; work begins after the governance PR is merged. All tasks below remain incomplete.
