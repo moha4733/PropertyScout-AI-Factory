@@ -145,6 +145,91 @@ for(const change of [
 const i=clone(issue);i.body+='\nNew requirement';assert.deepEqual(check(comments,i),[]);
 ''')
 
+    def test_renewed_approval_gets_a_fresh_handoff_after_it_and_before_run_intent(self):
+        self.run_scenario(r"""
+const marker = '<!-- basic-a:handoff:100 -->';
+const oldHandoff = comment(111, marker + '\nOld handoff');
+const oldIntent = comment(112, '<!-- basic-a:run-intent:100:issue-1-110 -->\nRun ID: issue-1-110');
+const oldStart = comment(113, '<!-- basic-a:start:100:issue-1-110 -->\nExecution: automatic runner\nBranch: factory/issue-1-110\n');
+const oldStuck = comment(114, '<!-- basic-a:collect-stuck:100:issue-1-110 -->\nstopped');
+const renewed = comment(130, 'factory approve 100');
+const history = [feedback, spec, approval, oldHandoff, oldIntent, oldStart, oldStuck, renewed];
+const mk = (state) => { const i = clone(issue); i.labels[1].name = 'factory:' + state; i.automatic_start_enabled = 'true'; i.runner_url = 'http://127.0.0.1:8081'; return i; };
+
+// Stuck was reset to Ready for approval: the old handoff predates the new approval, so a new one is posted.
+const ready = check(history, mk('ready-for-approval'));
+assert.equal(ready.length, 1);
+assert.equal(ready[0].json.action, 'approve');
+assert.ok(ready[0].json.comment_body.startsWith(marker), 'a fresh handoff is posted with the approval');
+assert.ok(ready[0].json.comment_body.includes('/comments/130'), 'it names the renewed approval');
+
+// Already Approved with only the old handoff: the next poll posts exactly one handoff and does not start.
+const approvedOld = check(history, mk('approved'));
+assert.equal(approvedOld.length, 1);
+assert.equal(approvedOld[0].json.action, 'handoff');
+assert.ok(approvedOld[0].json.comment_body.startsWith(marker));
+
+// The old run-intent and start records never satisfy the renewed approval.
+const handoff2 = comment(131, marker + '\nFresh handoff');
+const afterHandoff = check([...history, handoff2], mk('approved'));
+assert.equal(afterHandoff[0].json.action, 'auto_start');
+assert.equal(afterHandoff[0].json.run_id, 'issue-1-130');
+assert.equal(afterHandoff[0].json.has_intent, false);
+""")
+
+    def test_chronological_ordering_approval_then_handoff_then_intent_then_start(self):
+        self.run_scenario(r"""
+const marker = '<!-- basic-a:handoff:100 -->';
+const renewed = comment(130, 'factory approve 100');
+const handoff = comment(131, marker + '\nFresh handoff');
+const intentText = '<!-- basic-a:run-intent:100:issue-1-130 -->\nRun ID: issue-1-130';
+const startText = '<!-- basic-a:start:100:issue-1-130 -->\nRun ID: issue-1-130\nBranch: factory/issue-1-130\nExecution: automatic runner\nRunner admission: HTTP 202\n';
+const base = [feedback, spec, approval, comment(111, marker + '\nOld'), renewed];
+const mk = () => { const i = clone(issue); i.labels[1].name = 'factory:approved'; i.automatic_start_enabled = 'true'; i.runner_url = 'http://127.0.0.1:8081'; return i; };
+// Intent written before the fresh handoff does not count; the run is requested again.
+const early = check([...base, comment(125, intentText), handoff], mk());
+assert.equal(early[0].json.action, 'auto_start');
+assert.equal(early[0].json.has_intent, false);
+// Intent after the handoff counts and is reused.
+const ordered = check([...base, handoff, comment(132, intentText)], mk());
+assert.equal(ordered[0].json.action, 'auto_start');
+assert.equal(ordered[0].json.has_intent, true);
+// A start record before the handoff does not finish the start; one after the intent and handoff does.
+const earlyStart = check([...base, comment(126, startText), handoff, comment(132, intentText)], mk());
+assert.equal(earlyStart[0].json.action, 'auto_start');
+const done = check([...base, handoff, comment(132, intentText), comment(133, startText)], mk());
+assert.equal(done[0].json.action, 'finish_start');
+assert.ok(done[0].json.labels.includes('factory:building'));
+""")
+
+    def test_handoff_duplicate_prevention_and_untrusted_handoffs_do_not_count(self):
+        self.run_scenario(r"""
+const marker = '<!-- basic-a:handoff:100 -->';
+const renewed = comment(130, 'factory approve 100');
+const handoff = comment(131, marker + '\nFresh handoff');
+const history = [feedback, spec, approval, comment(111, marker + '\nOld'), renewed, handoff];
+for (const state of ['ready-for-approval', 'approved']) {
+  const i = clone(issue); i.labels[1].name = 'factory:' + state; i.automatic_start_enabled = 'true'; i.runner_url = 'http://127.0.0.1:8081';
+  const planned = check(history, i);
+  for (const plan of planned) {
+    assert.notEqual(plan.json.action, 'handoff', state + ': a second handoff is never posted');
+    assert.ok(!String(plan.json.comment_body).startsWith(marker), state);
+  }
+}
+// Handoffs from another user, edited, written by an App or not starting with the marker do not count.
+for (const change of [c => c.user = {id: 99, type: 'User'}, c => c.user = {id: 42, type: 'Bot'},
+  c => c.updated_at = time(140), c => c.performed_via_github_app = {id: 7}, c => c.body = 'quoted ' + marker]) {
+  const forged = clone(handoff); change(forged);
+  const i = clone(issue); i.labels[1].name = 'factory:approved'; i.automatic_start_enabled = 'true'; i.runner_url = 'http://127.0.0.1:8081';
+  const planned = check([feedback, spec, approval, comment(111, marker + '\nOld'), renewed, forged], i);
+  assert.equal(planned[0].json.action, 'handoff');
+}
+// The first approval is unchanged: one handoff when approving, none once it exists.
+const first = clone(issue); first.labels[1].name = 'factory:ready-for-approval';
+assert.ok(check(comments, first)[0].json.comment_body.startsWith(marker));
+assert.ok(!String(check([...comments, comment(111, marker + '\nHandoff')], first)[0].json.comment_body || '').startsWith(marker));
+""")
+
     def test_incomplete_comment_history_fails_closed(self):
         self.run_scenario(r'''
 for(const response of [{statusCode:403},{body:{}},{body:Array(100).fill(spec)},
