@@ -31,7 +31,7 @@ This matches the corrected text in PR #65. It was read from configuration, not t
 | Review does not check acceptance criteria | Documented in PR #65 |
 | Workflow docs said "inactive" | Reconciled in PR #65 |
 | Specification template, prompt and example not reachable from the README | Linked in PR #65 |
-| Obsolete T004 and spec-kit files, untracked benchmark files | Kept deliberately |
+| Obsolete T004 and spec-kit files, untracked benchmark files | Kept deliberately at the time of this check. Cleaned up afterwards (2026-12-16): `.agents/` and the spec-kit scaffolding in `.specify/` were removed (`.specify/memory/constitution.md` kept); the benchmark artifacts and a local config file were archived outside the repository. Historical row left as recorded. |
 
 ## Addendum: state directory and activity (09:05 UTC)
 
