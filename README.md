@@ -61,7 +61,7 @@ Source in [factory/workflows/](factory/workflows/README.md). They are exported w
 | Collect Results | 2 min | Reads the result, publishes agent questions, marks failures Stuck, requests branch delivery and opens the PR with `Closes #N` |
 | Track Pull Requests | 5 min | Moves a linked PR to Your QA; marks Done only after a human Product Owner merge (bot, App and auto-merge evidence rejected) |
 | Sync Project Status | 5 min | Mirrors the label to the Project #6 card; writes only when a card is missing or differs |
-| [Review Pull Request](factory/workflows/review-pull-request.md) | 5 min | One advisory Ollama review per bot PR head SHA; skips diffs over 20,000 characters. It reads only the diff, not the Issue or its acceptance criteria |
+| [Review Pull Request](factory/workflows/review-pull-request.md) | 5 min | One advisory Ollama review per bot PR head SHA; skips diffs over 20,000 characters. The export in the repository also checks the approved specification's acceptance criteria and marks any it cannot verify (ADV-04, tested offline, not yet imported into n8n); the running workflow is still diff-only |
 
 No workflow has a merge operation, and none saves execution data.
 
@@ -98,8 +98,8 @@ A standard-library Python HTTP service on loopback. Every endpoint needs `Author
 - **No secrets in the repository.** Exports carry no credential values; evidence files are sanitized.
 - **Humans decide.** Approval is an unedited `factory approve <spec-comment-id>` comment from the configured Product Owner account ID; merge is human-only.
 - **Fail closed.** Incomplete history, edited evidence, bot or App evidence and oversized input are denied. Credential-like text is refused before it enters a prompt.
-- **Advisory review only, and not against the criteria.** The review sees the pull request diff and nothing else: no Issue, specification or acceptance criteria, so it cannot confirm that a criterion is met. Acceptance is checked by a human QA (for example [pr-63-qa](factory/docs/evidence/pr-63-qa-2026-12-15.md)). The comment is headed "Advisory AI review, not an approval", is marked with the head SHA, and only a marker from the factory bot counts.
-- **Untrusted diffs.** The diff is sent as data in a separate message, output is schema-validated and rendered text is escaped.
+- **Advisory review only.** The review that has run live (PR #63) saw the pull request diff and nothing else, so it could not confirm that a criterion is met. The export now in the repository (ADV-04) also resolves the approved specification through the run ID, approval comment and start record, sends the criteria to Ollama as separate untrusted data, requires evidence per criterion, and says `unverifiable` or `Not performed` instead of guessing; it is covered by offline tests only and is not yet imported into n8n. Either way acceptance is checked by a human QA (for example [pr-63-qa](factory/docs/evidence/pr-63-qa-2026-12-15.md)). The comment is headed "Advisory AI review, not an approval", is marked with the head SHA, and only a marker from the factory bot counts.
+- **Untrusted diffs.** The diff (and, in the ADV-04 export, the criteria) is sent as data in a separate field, output is schema-validated and rendered text is escaped.
 - **Original PropertyScout untouched.**
 
 Credential permissions, as recorded in the workflow documentation and the operator's notes on 15 Dec 2026 (**not re-verified in this change**; values live only in n8n or the operator's store):
@@ -152,7 +152,7 @@ Task #50 first failed delivery because of a credential binding (fixed by a human
 - **Pending: live run metrics** for #57, #60 and #62 (needs the runner token and state directory).
 - **Pending:** the effective scope of each credential (token scopes were not read). The `main` rulesets are verified; see Security.
 - **Pagination.** Refine, Start and Collect treat 100 or more comments, or a next-page link, as an incomplete history and refuse or skip the Issue. Track Pull Requests refuses to update when comments or the PR timeline continue on a further page. Sync refuses more than 100 Issues or items. Review Pull Request is the only workflow using n8n's pagination option; it was checked against a mock but **not verified to advance past page one**.
-- **Review quality.** On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct); none was a real defect. It is a hint, not a verdict. It does not check acceptance criteria at all (it never receives them), so a clean review says nothing about whether an Issue is done. Review execution status is not stored, so success is inferred from the posted comment.
+- **Review quality.** On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct); none was a real defect. It is a hint, not a verdict. The running workflow does not check acceptance criteria at all (it never receives them), so a clean review says nothing about whether an Issue is done; the ADV-04 export closes that gap in tests but has not been run live. Review execution status is not stored, so success is inferred from the posted comment.
 - **Resources.** The host has 8 GB of RAM and no swap; the model needs about 4.3 GB when loaded, and free memory dipped to about 11 % during one review.
 - **Native tests** need macOS `sandbox-exec`. `node --test <directory>` fails on Node 24; the runner uses explicit test files.
 
