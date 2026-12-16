@@ -12,6 +12,7 @@ EXPECTED = {
     "track-pull-requests.json": "Track Pull Requests",
     "collect-results.json": "Collect Results",
     "sync-project-status.json": "Sync Project Status",
+    "review-pull-request.json": "Review Pull Request",
 }
 ALLOWED_TYPES = {
     "n8n-nodes-base.scheduleTrigger",
@@ -19,6 +20,7 @@ ALLOWED_TYPES = {
     "n8n-nodes-base.httpRequest",
     "n8n-nodes-base.code",
     "n8n-nodes-base.if",
+    "n8n-nodes-base.splitInBatches",
 }
 
 

@@ -425,8 +425,29 @@ test('criteria review keeps advisory-only scope, SHA deduplication and size skip
   assert.match(big.state.posted[0], /Not performed because the diff exceeds 20,000 characters/);
   const reads = workflow.nodes.filter(node => node.type.endsWith('.httpRequest') && node.parameters.method === 'GET');
   assert.ok(reads.some(node => node.name === 'Read linked Issue comments'));
-  assert.equal(nodes.get('Read linked Issue comments').parameters.options.pagination.pagination.paginationCompleteWhen, 'other');
+  // One request only: no pagination option that was never verified. An incomplete history fails closed.
+  assert.equal(nodes.get('Read linked Issue comments').parameters.options.pagination, undefined);
+  assert.match(nodes.get('Read linked Issue comments').parameters.url, /per_page=100/);
   assert.equal(nodes.get('Read linked Issue comments').parameters.nodeCredentialType, 'githubApi');
   const writes = workflow.nodes.filter(node => node.type.endsWith('.httpRequest') && node.parameters.method !== 'GET');
   assert.deepEqual(writes.map(node => node.name).sort(), ['Ask local Ollama', 'Post advisory comment']);
+});
+
+test('an incomplete Issue history (next page link) fails closed', async () => {
+  const {state, schedule} = fixture({issueResponse: {statusCode: 200, headers: {link: '<https://api.github.com/x?page=2>; rel="next"'}, body: issueThread()}, answer: success([finding], null)});
+  await schedule();
+  assert.match(criteriaSection(state.posted[0]), /Not performed: .*could not be read completely/);
+  const two = fixture({answer: success([finding], null)});
+  const original = two.state.issueResponse;
+  assert.equal(original, undefined);
+});
+
+test('criteria and diff share one 20,000 character input budget and a 16384 token context', async () => {
+  for (const [length, sends] of [[1000, true], [19900, false]]) {
+    const {state, schedule} = fixture({diff: '+++ b/src/main.js\n' + 'x'.repeat(length), answer: success([finding], sends ? undefined : null)});
+    await schedule();
+    assert.equal(state.prompts[0].options.num_ctx, 16384);
+    assert.equal(Object.keys(JSON.parse(state.prompts[0].prompt)).length, sends ? 2 : 1);
+    if (!sends) assert.match(criteriaSection(state.posted[0]), /exceed the 20,000 character input budget/);
+  }
 });
