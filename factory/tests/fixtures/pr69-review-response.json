@@ -1,0 +1,68 @@
+{
+  "source": "Local llama3.2:3b answer to the Review Pull Request request for PR #69 (head 7fc2284), reproduced 16 Dec 2026. Contains only model text about public code.",
+  "done": true,
+  "done_reason": "stop",
+  "eval_count": 1156,
+  "answer": {
+    "findings": [
+      {
+        "file": "application/src/components/PropertyMarker.js",
+        "reason": "['import { Marker } from 'react-native-maps';', 'import { getSeatAvailability } from '../utils/seatAvailability';', '  const { label } = getSeatAvailability(property.samlede_pladser, property.optagede_pladser);', '  const description = property.adresse ? `${property.adresse} - ${label}` : label;']}, {"
+      },
+      {
+        "file": "application/src/utils/seatAvailability.js",
+        "reason": "['function getSeatAvailability(samlede, optagede) {', '  if (!Number.isInteger(samlede) || !Number.isInteger(optagede)) {', '    return { total: 0, taken: 0, free: 0, status: ''unknown'', label: ''Ikke oplyst'' };', '  }', '  const total = Math.max(0, samlede);', '  const taken = Math.min(total, Math.max(0, optagede));', '  const free = total - taken;', '  if (free === 0) {', '    return { total, taken, free, status: ''full'', label: ''Fuldtegnet'' };', '  }', '  const status = free <= 2 ? ''few'' : ''open'';', '  const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', ' "
+      }
+    ],
+    "criteria": [
+      {
+        "id": "AC-01",
+        "status": "unverifiable",
+        "file": "application/src/components/PropertyMarker.js",
+        "evidence": "['import { Marker } from 'react-native-maps';', 'import { getSeatAvailability } from '../utils/seatAvailability;']"
+      },
+      {
+        "id": "AC-02",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['function getSeatAvailability(samlede, optagede) {', '  if (!Number.isInteger(samlede) || !Number.isInteger(optagede)) {', '    return { total: 0, taken: 0, free: 0, status: ''unknown'', label: ''Ikke oplyst'' };', '  }', '  const total = Math.max(0, samlede);', '  const taken = Math.min(total, Math.max(0, optagede));', '  const free = total - taken;', '  if (free === 0) {', '    return { total, taken, free, status: ''full'', label: ''Fuldtegnet'' };', '  }', '  const status = free <= 2 ? ''few'' : ''open'';', '  const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', ' "
+      },
+      {
+        "id": "AC-03",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['const total = Math.max(0, samlede);', 'const taken = Math.min(total, Math.max(0, optagede));', 'const free = total - taken;']"
+      },
+      {
+        "id": "AC-04",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', '  "
+      },
+      {
+        "id": "AC-05",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['return { total: 0, taken: 0, free: 0, status: ''unknown'', label: ''Ikke oplyst'' };', '  }', '  const status = free <= 2 ? ''few'' : ''open'';', '  const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', ' "
+      },
+      {
+        "id": "AC-06",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['return { total, taken, free, status: ''full'', label: ''Fuldtegnet'' };', '  }', '  const status = free <= 2 ? ''few'' : ''open'';', '  const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', ' "
+      },
+      {
+        "id": "AC-07",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['const status = free <= 2 ? ''few'' : ''open'';', '  const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', '  "
+      },
+      {
+        "id": "AC-08",
+        "status": "unverifiable",
+        "file": "application/src/utils/seatAvailability.js",
+        "evidence": "['const label = `${free} af ${total} ${free === 1 ? ''ledig'' : ''ledige''}`;', '  "
+      }
+    ]
+  }
+}

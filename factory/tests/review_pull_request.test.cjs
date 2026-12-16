@@ -400,7 +400,10 @@ test('invalid criteria answers produce the fixed failure note and never partial 
     success([], [good[0], {...good[1], id: 'AC-09'}]),
     success([], [good[0], {...good[1], status: 'approved'}]),
     success([], [{...good[0], file: 'src/other.js'}, good[1]]),
-    success([], [good[0], {...good[1], file: 'src/main.js'}]),
+    success([], [good[0], {...good[1], file: 'src/other.js'}]),
+    success([], [good[0], {...good[1], file: '../../etc/passwd'}]),
+    success([], [{...good[0], file: ''}, good[1]]),
+    success([], [good[0], {...good[1], file: ' '}]),
     success([], [{...good[0], evidence: 'line\nbreak'}, good[1]]),
     success([], [{...good[0], extra: true}, good[1]]),
     success([], null),
@@ -450,4 +453,41 @@ test('criteria and diff share one 20,000 character input budget and a 16384 toke
     assert.equal(Object.keys(JSON.parse(state.prompts[0].prompt)).length, sends ? 2 : 1);
     if (!sends) assert.match(criteriaSection(state.posted[0]), /exceed the 20,000 character input budget/);
   }
+});
+
+test('reproduced llama3.2:3b answer (all unverifiable, each with a diff file) is accepted; unknown paths stay rejected', async () => {
+  const {answer} = require('./fixtures/pr69-review-response.json');
+  assert.equal(answer.criteria.length, 8);
+  assert.ok(answer.criteria.every(item => item.status === 'unverifiable' && item.file));
+  const files = [...new Set(answer.criteria.map(item => item.file))];
+  const diff = files.map(file => '+++ b/' + file + '\n+ change').join('\n');
+  const criteria = Array.from({length: 8}, (_, n) => String(n + 1) + '. Criterion ' + (n + 1));
+  const issue = issueThread().map(item => item.id === 5000 ? {...item, body: specBody(criteria)} : item);
+  const reproduced = {statusCode: 200, body: {done: true, response: JSON.stringify(answer)}};
+  const ok = fixture({issue, diff, answer: reproduced});
+  await ok.schedule();
+  assert.equal(ok.state.posted.length, 1);
+  assert.doesNotMatch(ok.state.posted[0], /unavailable/);
+  const lines = criteriaSection(ok.state.posted[0]).split('\n').filter(line => line.startsWith('- **AC-'));
+  assert.equal(lines.length, 8);
+  assert.ok(lines.every(line => / — unverifiable — \*\*/.test(line)));
+  assert.match(ok.state.posted[0], /Criteria marked unverifiable need a human check/);
+  // The same answer with a path that is not in the diff is rejected as a whole.
+  for (const bad of ['src/not-in-the-diff.js', '../../etc/passwd', '']) {
+    const tampered = {...answer, criteria: answer.criteria.map((item, n) => n === 3 ? {...item, file: bad || 'x'.repeat(301)} : item)};
+    const rejected = fixture({issue, diff, answer: {statusCode: 200, body: {done: true, response: JSON.stringify(tampered)}}});
+    await rejected.schedule();
+    assert.match(rejected.state.posted[0], /\*\*Diff findings\*\*\nAI review unavailable for this commit\./, bad);
+  }
+  // met and not_met still need a diff file; unverifiable may be empty.
+  const mixed = answer.criteria.map((item, n) => n === 0 ? {...item, status: 'met', file: ''} : item);
+  const strict = fixture({issue, diff, answer: {statusCode: 200, body: {done: true, response: JSON.stringify({...answer, criteria: mixed})}}});
+  await strict.schedule();
+  assert.match(strict.state.posted[0], /AI review unavailable for this commit/);
+  const empty = answer.criteria.map((item, n) => n === 0 ? {...item, file: ''} : item);
+  const allowed = fixture({issue, diff, answer: {statusCode: 200, body: {done: true, response: JSON.stringify({...answer, criteria: empty})}}});
+  await allowed.schedule();
+  assert.doesNotMatch(allowed.state.posted[0], /unavailable/);
+  // The system prompt states the same rule as the validation.
+  assert.match(ok.state.prompts[0].system, /For unverifiable, file is either empty or a path that appears in the diff/);
 });
