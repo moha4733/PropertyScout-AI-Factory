@@ -91,7 +91,7 @@ A standard-library Python HTTP service on loopback. Every endpoint needs `Author
 - **Independent validation.** Changed files are copied into a private directory and checked with `node --test` and Python checks inside a macOS `sandbox-exec` sandbox without network. A run succeeds only after validation passes. Edited existing tests and changes under `.github/` raise a flag.
 - **Delivery.** A separate write-only token pushes the validated branch; a bot account then opens the PR.
 - **Container isolation.** Non-root user, no capabilities, read-only root, 4 GiB, 2 CPUs, 128 PIDs, two bind mounts, no Docker socket, internal network that reaches only the proxy.
-- **Metrics.** On 16 Dec 2026 the Product Owner read the live values with the bearer token: 5 instrumented runs (4 `succeeded`, 1 `failed`), median execution 30.36 s, maximum 144.07 s, 3 deliveries averaging 2.21 s, 0 flags ([runner-metrics-2026-12-16](factory/docs/evidence/runner-metrics-2026-12-16.md); reported, not re-read by the assistant). Four successful runs but three deliveries: runner success is not end-to-end delivery. Controlled tests are in [verification.md](factory/runner/verification.md).
+- **Metrics.** On 16 Dec 2026 the Product Owner read the live values with the bearer token: 5 runs, all identified (#60 144.07 s delivered with 1 question and 1 continuation; #62 36.58 s delivered; #66 three attempts: 1.98 s failed, 30.36 s succeeded but undelivered, 27.34 s delivered), so 4 `succeeded`, 1 `failed`, 3 deliveries averaging 2.21 s, median 30.36 s, 0 flags. Issue #57 has no record. Reported, not re-read by the assistant ([runner-metrics-2026-12-16](factory/docs/evidence/runner-metrics-2026-12-16.md)). Four successful runs but three deliveries: runner success is not end-to-end delivery. Controlled tests are in [verification.md](factory/runner/verification.md).
 
 ## Security
 
@@ -151,7 +151,7 @@ Task #50 first failed delivery because of a credential binding (fixed by a human
 | Issue #62: 6 of 8 criteria verified outright, 2 in an isolated harness; merged 22:22:16 UTC; `factory:done` 22:26:24 UTC; Project #6 card Done about 22:28 UTC | [pr-63-qa-2026-12-15](factory/docs/evidence/pr-63-qa-2026-12-15.md) |
 | Issue #66 end to end: approval, fresh handoff, container run, validation, PR #69, human merge 10:24:12 UTC, `factory:done` 10:26:33 UTC, card Done | [issue-66 run](factory/docs/evidence/issue-66-run-7765323507.md), [isolation failure](factory/docs/evidence/isolation-unavailable-issue-66-2026-12-16.md) |
 | Physical iPhone QA (map callouts, navigation, price formatting, valid, invalid and empty phone, submission confirmation), isolated mock backend | [mobile-qa-2026-12-16](factory/docs/evidence/mobile-qa-2026-12-16.md) |
-| Live runner metrics: 5 runs, 4 succeeded, 1 failed, 3 deliveries (Issue #66 attempts: 1.98 s failed, 30.36 s succeeded but undelivered, 27.34 s delivered) | [runner-metrics-2026-12-16](factory/docs/evidence/runner-metrics-2026-12-16.md) |
+| Live runner metrics for #60 (144.07 s, delivered), #62 (36.58 s, delivered) and #66 (1.98 s failed; 30.36 s succeeded but undelivered; 27.34 s delivered); none for #57 | [runner-metrics-2026-12-16](factory/docs/evidence/runner-metrics-2026-12-16.md) |
 | Service health, deployed runner code equal to `main`, rulesets (16 Dec 2026) | [exam-readiness-check](factory/docs/evidence/exam-readiness-check-2026-12-16.md) |
 
 ## Limitations and pending checks

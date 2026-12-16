@@ -56,12 +56,13 @@ All nine PRs were opened by the factory bot and merged by the human Product Owne
 ### #57 ADV-03 Run metrics in the runner (PR #59)
 - **Acceptance criteria:** VERIFIED by the merged unit tests (`factory/runner/tests/test_metrics.py`) and the runner documentation (`factory/runner/README.md`, `verification.md`). The PR changed 6 files (+522/−7).
 - **Evidence:** the PR itself and runner docs; no dedicated evidence file exists for this task. The five controlled metrics tests are recorded in `factory/runner/verification.md`.
-- **Live metrics (VERIFIED by the Product Owner, 16 Dec 2026):** the authenticated `GET /metrics` returned 5 runs (4 `succeeded`, 1 `failed`), median 30.36 s, maximum 144.07 s, 3 deliveries averaging 2.21 s, 1 question, 1 continuation, 0 flags. The figures were supplied by the Product Owner and not re-read by the assistant, and they are not broken out per Issue except for #66. See `runner-metrics-2026-12-16.md`.
+- **Live metrics:** none for this Issue. #57 added the metrics, and its own run has no record in the runner's metrics store. The aggregate figures for the other instrumented runs, reported by the Product Owner on 16 Dec 2026, are in `runner-metrics-2026-12-16.md`.
 - **Limitations:** metrics writes are best effort; tokens and cost are not recorded by the runner (stated in the BA-05 summary). The Issue went through four specification drafts before approval.
 
 ### #60 ADV-04 Advisory AI review of pull requests (PR #61)
 - **Acceptance criteria:** VERIFIED in fixtures: 9 offline tests (`factory/tests/review_pull_request.test.cjs`) cover eligibility, head recheck, marker and duplicate prevention, size limits, injection text, failure notes and write scope. VERIFIED live on PR #63: one comment by the factory bot, marker matching the head SHA, no duplicate after two later cycles (`advisory-review-pr-63-2026-12-15.md`).
 - **Evidence:** `factory/workflows/review-pull-request.md`, `advisory-review-pr-63-2026-12-15.md`.
+- **Live runner metrics (reported by the Product Owner, 16 Dec 2026):** `succeeded`, execution 144.07 s (the longest recorded run), delivered, 1 question and 1 continuation. See `runner-metrics-2026-12-16.md`.
 - **Limitations:** PR #61 carries human/assistant commits besides the bot's. Pagination beyond 100 PRs or comments is not verified. Review quality with `llama3.2:3b` is poor (see 5). The workflow saves no execution data, so a per-run success status cannot be read back.
 
 ### #62 Check the optional phone number in the interest form (PR #63)
@@ -74,20 +75,21 @@ Eight acceptance criteria, as approved in the specification comment:
 | 3 | Valid Danish numbers give `'12 34 56 78'` | VERIFIED | test 2 (`+45 12 34 56 78`, `0045 12345678`, `12 34 56 78`, `12-34.56 78`) |
 | 4 | Anything else returns `ok: false`, the Danish error, never throws | VERIFIED | test 3 (`null`, `undefined`, number, `{}`, 7 and 9 digits, letters, `+46`) |
 | 5 | Invalid phone does not call the service; error shown under the phone field | VERIFIED in an isolated test harness; PENDING on a real device | harness built from the real `ContactScreen.js` with `react-native` stubs and an in-memory service mock (no network, no database); the error is the next element after the phone input and before the button |
-| 6 | Valid phone submitted formatted; empty as `''`; `telefon`, name and e-mail unchanged | VERIFIED in the harness; PENDING on a real device | payload exactly `{ejendom_id, navn, email, telefon}`; the same harness fails 5 of 6 tests against the base version |
+| 6 | Valid phone submitted formatted; empty as `''`; `telefon`, name and e-mail unchanged | VERIFIED in the harness; on a physical iPhone against an isolated mock backend the Product Owner reported the valid, invalid and empty phone cases and the confirmation passed (16 Dec 2026, `mobile-qa-2026-12-16.md`); not tested against the real backend | payload exactly `{ejendom_id, navn, email, telefon}`; the same harness fails 5 of 6 tests against the base version |
 | 7 | Tests cover every rule; `node --test application/src/utils` passes | VERIFIED in substance, with a note | all 15 tests in `utils` pass (12 existing plus 3 new). The literal directory form fails on Node 24 (`MODULE_NOT_FOUND`) on any content; the runner uses explicit test files and passes |
 | 8 | Only the three named files change | VERIFIED | GitHub lists exactly `ContactScreen.js` (modified, +8/−1), `phoneField.js` and `phoneField.test.js` (added) |
 
 - **Advisory review:** one review by `moha4733-factory-bot` posted 21:32:10 UTC for head `5eecd96…`; of 10 listed items (5 distinct), 7 items were false positives, 1 misattributed, 2 a minor true point (missing documentation). None changes the QA result.
 - **Evidence:** [`pr-63-qa-2026-12-15.md`](evidence/pr-63-qa-2026-12-15.md) (QA report), [`pr-63-qa-harness/`](evidence/pr-63-qa-harness/README.md) (the archived harness sources), `advisory-review-pr-63-2026-12-15.md`.
-- **Limitations:** Expo/Metro and real-phone checks are pending (section 5). The spec itself says the runner cannot start Expo and assigns criteria 5 and 6 to review and a post-merge phone check.
+- **Live runner metrics (reported by the Product Owner, 16 Dec 2026):** `succeeded`, execution 36.58 s, delivered. See `runner-metrics-2026-12-16.md`.
+- **Limitations:** Expo/Metro and the real-phone check, pending on 15 Dec, were done on 16 Dec on a physical iPhone against an isolated mock backend (section 5); the real backend and Android were not tested. The specification itself says the runner cannot start Expo and assigns the phone check to the Product Owner.
 
 ### #66 Show free investor seats on the map marker (PR #69)
 - **Acceptance criteria 1–5 and 7–8 (VERIFIED):** the helper `seatAvailability.js` and its tests are in the PR; the runner's independent validation passed (`application_tests`, exit 0, 0.44 s) and the PR changes exactly the three files in scope (`PropertyMarker.js` +5/−1, `seatAvailability.js` +19, `seatAvailability.test.js` +36). The Product Owner's later regression run on `main` passed all 18 application utility tests.
 - **Criterion 6, marker description (VERIFIED on a device with a mock backend):** the Product Owner's iPhone QA reported the map callouts correct; see `mobile-qa-2026-12-16.md`. The backend was an isolated mock, not the real database.
 - **Delivery (class B).** Three runs were needed. `issue-66-7765034468` failed with `isolation_unavailable` because the model proxy container had stopped after the Docker restart (restart policy `no`); it was restarted with the documented `docker start`. `issue-66-7765323507` succeeded with validation 15/15 but was never delivered: Start Task counted the old handoff for the renewed approval, so Collect Results and Track Pull Requests never verified the run. That was fixed in PR #68 (a handoff must come after the latest approval). The run and its diff are preserved as evidence but it was retired, because its base commit no longer matched the runner source after the source synchronization. `issue-66-7766429835` then ran end to end without help: handoff, run-intent and start markers, container, validation, delivery of `factory/issue-66-7766429835`, PR #69, `factory:your-qa` at 10:21:27 UTC, human merge 10:24:12 UTC, `factory:done` 10:26:33 UTC.
 - **Advisory review on PR #69 (ADV-04, live).** The review ran with the approved criteria and failed its own output validation (all eight criteria `unverifiable`, each with a file; the rule required an empty file). Fixed in PR #70 and deployed; the fix is **verified with fixtures only**: the already posted comment for that head SHA is never replaced, and no later live run has exercised the fix. The model's answer was weak even when accepted; see section 5.
-- **Runner metrics for the three attempts (reported by the Product Owner):** 1.98 s `failed`/`isolation_unavailable`; 30.36 s `succeeded` but never delivered; 27.34 s `succeeded` and delivered. The runner therefore counted a success that was not an end-to-end delivery; the gap was in the workflow chain, not the runner.
+- **Runner metrics for the three attempts (reported by the Product Owner, 16 Dec 2026):** 1.98 s `failed`/`isolation_unavailable`; 30.36 s `succeeded` but never delivered; 27.34 s `succeeded` and delivered. The runner therefore counted a success that was not an end-to-end delivery; the gap was in the workflow chain, not the runner.
 - **Evidence:** `issue-66-run-7765323507.md` and `.patch`, `isolation-unavailable-issue-66-2026-12-16.md`, `mobile-qa-2026-12-16.md`, `runner-metrics-2026-12-16.md`.
 
 ## 3. Cross-task limitations (from the evidence, not new findings)
@@ -107,7 +109,7 @@ Read-only checks on 15 Dec 2026:
 ## 5. Known limitations and pending checks
 
 **Pending checks (not done)**
-- Per-Issue live metrics for #57, #60 and #62: the aggregate values are on record (`runner-metrics-2026-12-16.md`), but they are not attributed to those Issues. The runner token was not used by the assistant.
+- Live metrics exist for #60, #62 and #66 (reported by the Product Owner, `runner-metrics-2026-12-16.md`) but not for #57, whose own run has no record. The runner token was not used by the assistant.
 - Credential scopes were not read; the rulesets on `main` were re-read on 16 Dec 2026 and match this page.
 
 **Resolved since the first version of this page**

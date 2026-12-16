@@ -124,7 +124,7 @@ Checked read-only on 15 and 16 Dec 2026; these are dated observations, not part 
 | Readiness check of services, deployed runner code and rulesets | Verified 16 Dec 2026; the runner state directory and authenticated metrics were not readable | [exam-readiness-check](evidence/exam-readiness-check-2026-12-16.md) |
 | Container mode, proxy-only egress, key held only by the proxy | Verified in earlier runs and evidence | [adv02-docker-isolation](evidence/adv02-docker-isolation-2026-12-14.json), [container demo](evidence/container-demo-issue-47-2026-12-14.json) |
 | Agent and proxy images exist locally | Verified (`factory-agent`, `factory-model-proxy`) | `docker images` |
-| Live values from `GET /metrics` | Verified by the Product Owner on 16 Dec 2026 (5 runs, 4 succeeded, 1 failed, 3 deliveries); reported, not re-read by the assistant | [runner-metrics](evidence/runner-metrics-2026-12-16.md) |
+| Live values from `GET /metrics` | Verified by the Product Owner on 16 Dec 2026: 5 runs, all identified (#60, #62 and three for #66; none for #57), 4 succeeded, 1 failed, 3 deliveries; reported, not re-read by the assistant | [runner-metrics](evidence/runner-metrics-2026-12-16.md) |
 | Rulesets on `main`: pull request required with zero approving reviews; only the admin role may update `main`; bot has `write` only; auto-merge off | Verified from the GitHub API on 15 Dec 2026; not tested by attempting a merge | repository rulesets, see the README |
 | Value of `automatic_start_enabled`, credential scopes and expiry | **Pending**, documented but not re-checked | operator notes, runner README |
 | Mermaid rendering | See the checks recorded in the pull request | syntax check, GitHub preview |
