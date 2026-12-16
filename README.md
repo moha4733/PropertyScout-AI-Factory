@@ -187,6 +187,7 @@ These use fixtures, spend no model tokens and make no GitHub writes.
 ## Further reading
 
 - [factory/docs/architecture.md](factory/docs/architecture.md): diagrams
+- [factory/docs/visual-documentation.md](factory/docs/visual-documentation.md): screenshots of the running factory (n8n canvases, Docker, Project #6, Issue and PR evidence)
 - [factory/docs/task-reconciliation.md](factory/docs/task-reconciliation.md): tasks, criteria, evidence
 - [factory/runner/README.md](factory/runner/README.md) and [verification.md](factory/runner/verification.md): runner contract and acceptance mapping
 - [factory/docs/bootstrap.md](factory/docs/bootstrap.md): the manual bootstrap and approvals

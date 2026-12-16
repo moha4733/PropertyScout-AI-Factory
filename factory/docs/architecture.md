@@ -2,6 +2,8 @@
 
 This page describes the designed and deployed structure of the factory. It is drawn from the workflow exports, the [runner documentation](../runner/README.md) and recorded evidence. Time-dependent observations (what was running on a given day, versions, memory) are deliberately kept out of the diagram; the dated checks are listed at the end.
 
+Screenshots of the deployed workflows and the running factory are in [visual-documentation.md](visual-documentation.md).
+
 ## System
 
 ```mermaid
