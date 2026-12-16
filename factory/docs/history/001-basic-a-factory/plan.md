@@ -1,3 +1,5 @@
+> **Historical planning artifact, not a current specification.** Written before the factory was built (Basic A planning, November 2026). The deployed system and its current documentation are described in the [README](../../../../README.md) and [architecture.md](../../architecture.md); where this file differs, the README, architecture and evidence records are authoritative. Content is preserved unchanged below.
+
 # Implementation Plan: Phase Basic A — PropertyScout-AI-Factory
 
 **Branch**: `001-basic-a-factory` | **Date**: 2026-11-21 | **Spec**: [spec.md](spec.md)

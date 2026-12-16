@@ -8,7 +8,7 @@
 
 ## Authority and provenance
 
-Read against Constitution v2.0.0, `specs/001-basic-a-factory/spec.md`, `tasks.md` (T003), `plan.md`, `quickstart.md`, and the preservation/security contracts. [Bootstrap approval](bootstrap-approval.md) and [Project setup](project-setup.md) provide the existing prerequisite evidence; their presence is not a claim that every T001/T002 checklist obligation has been independently revalidated here.
+Read against Constitution v2.0.0, `specs/001-basic-a-factory/spec.md` (now `factory/docs/history/001-basic-a-factory/spec.md`), `tasks.md` (T003), `plan.md`, `quickstart.md`, and the preservation/security contracts. [Bootstrap approval](bootstrap-approval.md) and [Project setup](project-setup.md) provide the existing prerequisite evidence; their presence is not a claim that every T001/T002 checklist obligation has been independently revalidated here.
 
 The bootstrap snapshot SHA-256 was reread locally and matches `00e6b13d8e0f454336e3b002b06d6736500e811f7577d9aff39f754e71fdf896`. The [approval comment](https://github.com/moha4733/PropertyScout-AI-Factory/issues/3#issuecomment-7062692574) was read through GitHub: author ID `201289042`, created/updated `2026-11-21T12:37:05Z`, unchanged approval of that digest. Issue #8 was read as OPEN with a personal-submission attestation and `factory:ideas`; no Issue lifecycle or Project Status was changed by this task.
 
