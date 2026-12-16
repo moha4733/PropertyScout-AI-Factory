@@ -56,7 +56,8 @@ flowchart LR
   track -->|"set Your QA or Done"| issues
   track -->|"read PR and merge timeline"| prs
   sync -->|"label to Status"| proj
-  review -->|"read PR diff"| prs
+  review -->|"read PR diff and linked Issue comments"| prs
+  review -->|"read approved specification"| issues
   review -->|"review request"| ollama
   review -->|"post advisory comment with head SHA marker"| prs
 
@@ -76,7 +77,7 @@ How to read it:
 
 - **Where the models run.** Ollama (on the host) does specification refinement and the advisory review. The coding agent uses the OpenAI API, but only through the model proxy, which holds the key and forwards a single request type. In container mode (the deployed mode) the agent container and the runner never hold the key; the runner's non-container mode, which uses a task-scoped key, is not the deployed configuration.
 - **Where the humans are.** Filing, approving (`factory approve <spec-comment-id>`) and merging are human steps. No workflow and no runner endpoint can merge.
-- **What the advisory review sees.** The deployed Review Pull Request sends Ollama only the diff, so it cannot judge acceptance criteria. The export in the repository (ADV-04, offline-tested, not yet imported) additionally reads the linked Issue's comments, resolves the approved specification by run ID, approval comment and start record, and sends criteria and diff as separate untrusted fields; criteria it cannot verify are marked. Acceptance is still decided by a human.
+- **What the advisory review sees.** Review Pull Request (ADV-04, deployed 16 Dec 2026) reads the linked Issue's comments, resolves the approved specification by run ID, approval comment and start record, and sends criteria and diff to Ollama as separate untrusted fields; criteria it cannot verify are marked, and an unresolvable specification is reported as `Not performed`. `llama3.2:3b` gives weak results here (everything `unverifiable` on PR #69), so the section is a pointer and acceptance is decided by a human.
 - **Validation before delivery.** The runner validates the agent's result itself, in a sandbox, before a branch can be delivered. A run is `succeeded` only after validation passes or is not applicable.
 - **State and metrics.** Task records, sessions and per-run measurements are persisted in SQLite in the runner's state directory. `GET /metrics` exposes the per-run measurements to a caller with the bearer token. No workflow in this repository calls it; it is an operator read.
 - **Delivery.** A separate write-only token pushes exactly `factory/<run-id>`. The bot account then opens the pull request through Collect Results.
@@ -109,14 +110,18 @@ A flagged delivery additionally carries the `factory:flagged` PR label. It is a 
 
 ## Verification status
 
-Checked read-only on 15 Dec 2026; these are dated observations, not part of the design.
+Checked read-only on 15 and 16 Dec 2026; these are dated observations, not part of the design.
 
 | Item | Status | Basis |
 |---|---|---|
 | Six workflows active with the intervals shown | Verified | n8n workflow list and the schedule nodes in the exported JSON |
 | n8n, Ollama and the runner answered on their local ports; the runner returned 401 without a token | Verified (22:25 UTC) | health requests |
 | Review posts one advisory comment per head SHA, no duplicate on later cycles | Verified on PR #63 | [advisory-review-pr-63](evidence/advisory-review-pr-63-2026-12-15.md) |
-| Done after a human merge | Verified for Issue #62 | [pr-63-qa](evidence/pr-63-qa-2026-12-15.md) |
+| Done after a human merge | Verified for Issues #62 and #66 | [pr-63-qa](evidence/pr-63-qa-2026-12-15.md); Issue #66 `factory:done` 10:26:33 UTC, 2 min 20 s after the 10:24:12 UTC merge, Project #6 card Done |
+| Renewed approval gets a fresh handoff (Start Task, PR #68) | Verified live on Issue #66 run `issue-66-7766429835`; offline tests cover reapproval, ordering and duplicates | [task-reconciliation](task-reconciliation.md) |
+| Acceptance-criteria review (PR #67, fix in PR #70) | Ran live once on PR #69 and was rejected by its own validation; the PR #70 fix is verified with fixtures only, not re-run live | [review-pull-request](../workflows/review-pull-request.md) |
+| Physical iPhone QA of `application/` against an isolated mock backend | Reported passed by the Product Owner; mock log confirms two accepted submissions | [mobile-qa](evidence/mobile-qa-2026-12-16.md) |
+| Readiness check of services, deployed runner code and rulesets | Verified 16 Dec 2026; the runner state directory and authenticated metrics were not readable | [exam-readiness-check](evidence/exam-readiness-check-2026-12-16.md) |
 | Container mode, proxy-only egress, key held only by the proxy | Verified in earlier runs and evidence | [adv02-docker-isolation](evidence/adv02-docker-isolation-2026-12-14.json), [container demo](evidence/container-demo-issue-47-2026-12-14.json) |
 | Agent and proxy images exist locally | Verified (`factory-agent`, `factory-model-proxy`) | `docker images` |
 | Live values from `GET /metrics` for real runs | **Pending** | needs the runner token and operator access |

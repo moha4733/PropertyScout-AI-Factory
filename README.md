@@ -61,7 +61,7 @@ Source in [factory/workflows/](factory/workflows/README.md). They are exported w
 | Collect Results | 2 min | Reads the result, publishes agent questions, marks failures Stuck, requests branch delivery and opens the PR with `Closes #N` |
 | Track Pull Requests | 5 min | Moves a linked PR to Your QA; marks Done only after a human Product Owner merge (bot, App and auto-merge evidence rejected) |
 | Sync Project Status | 5 min | Mirrors the label to the Project #6 card; writes only when a card is missing or differs |
-| [Review Pull Request](factory/workflows/review-pull-request.md) | 5 min | One advisory Ollama review per bot PR head SHA; skips diffs over 20,000 characters. The export in the repository also checks the approved specification's acceptance criteria and marks any it cannot verify (ADV-04, tested offline, not yet imported into n8n); the running workflow is still diff-only |
+| [Review Pull Request](factory/workflows/review-pull-request.md) | 5 min | One advisory Ollama review per bot PR head SHA; skips diffs over 20,000 characters. Since 16 Dec 2026 it also checks the approved specification's acceptance criteria and marks any it cannot verify (ADV-04); `llama3.2:3b` gives weak results there (see Limitations) |
 
 No workflow has a merge operation, and none saves execution data.
 
@@ -98,7 +98,7 @@ A standard-library Python HTTP service on loopback. Every endpoint needs `Author
 - **No secrets in the repository.** Exports carry no credential values; evidence files are sanitized.
 - **Humans decide.** Approval is an unedited `factory approve <spec-comment-id>` comment from the configured Product Owner account ID; merge is human-only.
 - **Fail closed.** Incomplete history, edited evidence, bot or App evidence and oversized input are denied. Credential-like text is refused before it enters a prompt.
-- **Advisory review only.** The review that has run live (PR #63) saw the pull request diff and nothing else, so it could not confirm that a criterion is met. The export now in the repository (ADV-04) also resolves the approved specification through the run ID, approval comment and start record, sends the criteria to Ollama as separate untrusted data, requires evidence per criterion, and says `unverifiable` or `Not performed` instead of guessing; it is covered by offline tests only and is not yet imported into n8n. Either way acceptance is checked by a human QA (for example [pr-63-qa](factory/docs/evidence/pr-63-qa-2026-12-15.md)). The comment is headed "Advisory AI review, not an approval", is marked with the head SHA, and only a marker from the factory bot counts.
+- **Advisory review only.** The review runs after the PR exists, comments with the heading "Advisory AI review, not an approval" (one per head SHA, by the factory bot) and has no label, approval or merge operation. Since 16 Dec 2026 it resolves the approved specification through the run ID, approval comment and start record, sends the criteria to Ollama as separate untrusted data, requires evidence per criterion and says `unverifiable` or `Not performed` instead of guessing. It ran live once (PR #69); its own output validation first rejected the model's answer, which PR #70 fixed (verified with fixtures only). Acceptance is checked by a human.
 - **Untrusted diffs.** The diff (and, in the ADV-04 export, the criteria) is sent as data in a separate field, output is schema-validated and rendered text is escaped.
 - **Original PropertyScout untouched.**
 
@@ -128,15 +128,19 @@ Setup is manual and reviewed; nothing here runs from the repository. Requirement
 
 ## Results
 
-Eight Issues have been delivered. Delivery is classified by who added commits to the PR and whether the run needed help:
+Nine Issues have been delivered (eight reconciled on 15 Dec, #66 on 16 Dec). Delivery is classified by who added commits to the PR and whether the run needed help:
 
 | Class | Meaning | Issues (PR) |
 |---|---|---|
 | A. Automatic | The PR holds only the runner's commit; the run needed no human recovery | #47 (#48), #57 (#59), #62 (#63) |
-| B. Automatic PR, human-assisted run | Only the runner's commit, but a human had to intervene in the run or the platform (relabelling, a second approval, operator recovery, a credential fix) | #35 (#37), #50 (#51) |
+| B. Automatic PR, human-assisted run | Only the runner's commit, but a human had to intervene in the run or the platform (relabelling, a second approval, operator recovery, a credential fix) | #35 (#37), #50 (#51), #66 (#69) |
 | C. Human-completed | A human added commits to the delivered PR before merge | #38 (#39), #45 (#46), #60 (#61) |
 
 Task #50 first failed delivery because of a credential binding (fixed by a human in PR #52) and then recovered by itself; #35 needed a retry with a new specification and approval. Full per-task criteria, evidence and limits are in [factory/docs/task-reconciliation.md](factory/docs/task-reconciliation.md).
+
+**Product changes to `application/`.** Five Issues changed the application: three helper utilities (#35 price formatter, #47 phone formatter, #50 price range formatter) and two user-visible stories (#62 optional phone check in the interest form, #66 free investor seats on the map marker). Only #62 and #66 have a visible effect and were checked on a phone. Three further stories in the planning notes (budget filter, return estimate, favourites) were **never built**.
+
+**Human interventions, stated plainly.** The factory needs people at fixed points: filing the Issue, `factory approve`, merging, and QA on a device. Beyond those, the Issue #66 run needed: restarting the stopped model-proxy container after a Docker restart (`isolation_unavailable`), writing a second and third approval, resetting the lifecycle label by hand, a fix to Start Task (PR #68) and a redeploy of two workflows with backups, and a source synchronization of the runner clone. Earlier: a credential rebinding for #50 (PR #52) and operator recovery for #35.
 
 | Verified result | Evidence |
 |---|---|
@@ -145,14 +149,18 @@ Task #50 first failed delivery because of a credential binding (fixed by a human
 | Live Flagged failure and recovery | [flagged-live-recovery-issue-50](factory/docs/evidence/flagged-live-recovery-issue-50-2026-12-15.md) |
 | Advisory review on PR #63: bot author, head-SHA marker, no duplicate | [advisory-review-pr-63](factory/docs/evidence/advisory-review-pr-63-2026-12-15.md) |
 | Issue #62: 6 of 8 criteria verified outright, 2 in an isolated harness; merged 22:22:16 UTC; `factory:done` 22:26:24 UTC; Project #6 card Done about 22:28 UTC | [pr-63-qa-2026-12-15](factory/docs/evidence/pr-63-qa-2026-12-15.md) |
+| Issue #66 end to end: approval, fresh handoff, container run, validation, PR #69, human merge 10:24:12 UTC, `factory:done` 10:26:33 UTC, card Done | [issue-66 run](factory/docs/evidence/issue-66-run-7765323507.md), [isolation failure](factory/docs/evidence/isolation-unavailable-issue-66-2026-12-16.md) |
+| Physical iPhone QA (map callouts, navigation, price formatting, valid, invalid and empty phone, submission confirmation), isolated mock backend | [mobile-qa-2026-12-16](factory/docs/evidence/mobile-qa-2026-12-16.md) |
+| Service health, deployed runner code equal to `main`, rulesets (16 Dec 2026) | [exam-readiness-check](factory/docs/evidence/exam-readiness-check-2026-12-16.md) |
 
 ## Limitations and pending checks
 
-- **Pending: Expo/Metro and a real-phone check for PR #63.** The UI behavior was tested only in a harness with stand-ins and a mocked service ([harness](factory/docs/evidence/pr-63-qa-harness/README.md)). Metro's handling of the CommonJS import was not tested. The specification assigns this check to the Product Owner.
-- **Pending: live run metrics** for #57, #60 and #62 (needs the runner token and state directory).
+- **Mobile QA used a mock backend.** The Product Owner's iPhone QA (16 Dec 2026) covered the map callouts, navigation, price formatting, valid, invalid and empty phone and the submission confirmation against an isolated mock of the three Supabase surfaces, and the iOS bundle built without errors. The real Supabase backend and Android were not tested, and a log line cannot show that an invalid-phone submission was attempted; see [mobile-qa-2026-12-16](factory/docs/evidence/mobile-qa-2026-12-16.md). The earlier harness check for PR #63 is in [pr-63-qa-harness](factory/docs/evidence/pr-63-qa-harness/README.md).
+- **Pending: live run metrics** for #57, #60, #62 and #66, and authenticated `GET /metrics`: the runner token was not used by the assistant and the runner state directory is readable only by its service account. Unauthenticated `GET /metrics` returns 401 (verified).
 - **Pending:** the effective scope of each credential (token scopes were not read). The `main` rulesets are verified; see Security.
 - **Pagination.** Refine, Start and Collect treat 100 or more comments, or a next-page link, as an incomplete history and refuse or skip the Issue. Track Pull Requests refuses to update when comments or the PR timeline continue on a further page. Sync refuses more than 100 Issues or items. Review Pull Request is the only workflow using n8n's pagination option; it was checked against a mock but **not verified to advance past page one**.
-- **Review quality.** On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct); none was a real defect. It is a hint, not a verdict. The running workflow does not check acceptance criteria at all (it never receives them), so a clean review says nothing about whether an Issue is done; the ADV-04 workflow has now run live once (PR #69): its validation initially rejected the model's answer, which is fixed, and `llama3.2:3b` marked every criterion unverifiable with weak evidence, so the section is a hint only. Review execution status is not stored, so success is inferred from the posted comment.
+- **Review pagination.** The new `Read linked Issue comments` node (ADV-04) uses no pagination option: it reads one page of up to 100 comments and treats a next-page link, a full page or a non-200 answer as incomplete history, so the criteria are skipped (`Not performed`).
+- **Review quality.** On PR #63 the `llama3.2:3b` review listed 10 items (5 distinct); none was a real defect. On PR #69 the acceptance-criteria review marked all eight criteria `unverifiable`, including ones the diff plainly implements, and used code excerpts as evidence; the same answer was first rejected by the workflow's own validation, which PR #70 fixed and verified with fixtures only (no live re-run, because the comment for that head SHA is never replaced). The review is a hint, never a verdict. A clean review says nothing about whether an Issue is done. Review execution status is not stored, so success is inferred from the posted comment.
 - **Resources.** The host has 8 GB of RAM and no swap; the model needs about 4.3 GB when loaded, and free memory dipped to about 11 % during one review.
 - **Native tests** need macOS `sandbox-exec`. `node --test <directory>` fails on Node 24; the runner uses explicit test files.
 
@@ -163,12 +171,17 @@ Ollama stays the review model. A benchmark of OpenAI `gpt-6.1-terra` for the rev
 ## Tests
 
 ```sh
-python3 -m unittest discover -s factory/tests -v
-python3 -m unittest discover -s factory/runner/tests -v
+# Python: one module at a time (the test directories are not packages, so `unittest discover` fails)
+python3 -m unittest factory.tests.test_workflow_exports factory.tests.test_explicit_approval   # add any other module by name
+python3 -m unittest factory.runner.tests.test_runner                                              # same, per module
+# Node: explicit files (a directory argument fails on Node 24)
 node --test factory/tests/review_pull_request.test.cjs
+node --test application/src/utils/*.test.js
 ```
 
-These use fixtures, spend no model tokens and make no GitHub writes. A service-free run recorded 57 of 60 passing, with three native sandbox tests failing in a restricted workspace ([workflows README](factory/workflows/README.md)).
+These use fixtures, spend no model tokens and make no GitHub writes.
+
+**Final regression on a clean checkout of `main` (16 Dec 2026, commit `1e2f9ba`).** Review Pull Request tests 19 of 19; application utility tests 18 of 18; all ten `factory/tests` modules and eight of the nine `factory/runner/tests` modules pass. One test in the ninth, `test_metrics.test_recovery_reconciles_an_interrupted_run`, fails on this Mac only because `TMPDIR` is a symlink (`/var/folders/...` vs `/private/var/...`); with `TMPDIR` set to the resolved path the module passes. Other known environment limits: native sandbox tests need macOS `sandbox-exec` (an earlier restricted run recorded 57 of 60, see the [workflows README](factory/workflows/README.md)); `test_exactly_the_named_exports` fails in a working tree that also holds uncommitted local benchmark files; and the CI is absent (no required status checks).
 
 ## Further reading
 
